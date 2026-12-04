@@ -1267,7 +1267,7 @@ export default function App() {
             .from('submissions')
             .select('*')
             .order('inserted_at', { ascending: false });
-          if (data) setSubmissions(data.map((r: any) => rowToSubmission(r, loadedSessions)));
+          if (data) setSubmissions(data.map((r: any) => rowToSubmission(r, sessions)));
         }
       )
       .on(
