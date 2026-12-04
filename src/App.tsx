@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { supabase } from './supabase';
 
 type RoleId = '5D' | '3L' | '34';
 type GroupId = 'Avants' | 'Trois-quarts';
@@ -18,6 +19,7 @@ interface Player {
   completedIds: string[];
   streakCount: number;
   streakBonusAwarded?: boolean;
+  updatedAt?: string;
 }
 
 interface SessionItem {
@@ -44,6 +46,7 @@ interface SessionItem {
 interface Submission {
   id: string;
   playerId: string;
+  sessionId?: string;
   playerName: string;
   avatarId: AvatarId;
   poste: string;
@@ -67,9 +70,21 @@ interface SessionWallPost {
   createdAt: string;
 }
 
-const STORAGE_KEY = 'rca_xv_noel_1900_v26';
+interface GiftUnlockState {
+  'c1-noel': boolean;
+  'c2-nouvel-an': boolean;
+}
+
+const STORAGE_KEY = 'rca_xv_noel_1900_v31';
+const MY_PROFILE_ID_KEY = 'rca_xv_noel_my_profile_id_v1';
+const LIKED_POSTS_KEY = 'rca_xv_noel_liked_posts_v1';
+const COACH_CODE = '0719*';
 const DEFAULT_LOGO_URL = encodeURI('/logo noel.png');
 const DEFAULT_FIELD_URL = encodeURI('/terrain noel.jpeg');
+const DEFAULT_GIFTS_UNLOCKED: GiftUnlockState = {
+  'c1-noel': false,
+  'c2-nouvel-an': false,
+};
 
 const AVATARS: { id: AvatarId; label: string; emoji: string }[] = [
   { id: 'rugby', label: 'Ballon RCA', emoji: '🏉' },
@@ -88,10 +103,10 @@ const ROLES: { id: RoleId; label: string; short: string; group: GroupId }[] = [
 const INITIAL_SESSIONS: SessionItem[] = [
   {
     id: 's1-fb',
-    badgeDate: '21 Décembre • Indicatif',
-    pointsLabel: '+100 PTS',
-    points: 100,
-    deadlineText: 'À titre indicatif • Avance libre dès validation',
+    badgeDate: '21 Décembre',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Photo requise + validation prépa',
     title: 'Séance 1 : Musculation Full Body',
     subtitle: 'Renforcement global • Sans matériel (0’ à 40’)',
     consigneLabel: 'CONSIGNE POSTE',
@@ -130,10 +145,10 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's2-course1',
-    badgeDate: '22 Décembre • Indicatif',
-    pointsLabel: '+100 PTS',
-    points: 100,
-    deadlineText: 'À titre indicatif • Avance libre dès validation',
+    badgeDate: '22 Décembre',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Photo requise + validation prépa',
     title: 'Séance 2 : Course n°1',
     subtitle: 'Endurance & Course continue',
     consigneLabel: 'DISTANCE À FAIRE',
@@ -159,10 +174,10 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's3-fb-mat1',
-    badgeDate: '23 Décembre • Indicatif',
-    pointsLabel: '+100 PTS',
-    points: 100,
-    deadlineText: 'À titre indicatif • Avance libre dès validation',
+    badgeDate: '23 Décembre',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Débloqué après validation Muscu 1',
     title: 'Séance 3 : Musculation Full Body (N°2)',
     subtitle: 'Abdos 6’ • E2MOM 24’ • EMOM 10’',
     consigneLabel: 'CONSIGNE POSTE',
@@ -199,8 +214,8 @@ const INITIAL_SESSIONS: SessionItem[] = [
   {
     id: 'extra-muscu',
     badgeDate: 'Bonus • Trêve Hivernale',
-    pointsLabel: '+20 PTS',
-    points: 20,
+    pointsLabel: '+50 PTS',
+    points: 50,
     deadlineText: 'Disponible à tout moment',
     title: 'Séance EXTRA Musculation Full Body',
     subtitle: 'E2MOM 24’ + For Time Haut',
@@ -210,7 +225,7 @@ const INITIAL_SESSIONS: SessionItem[] = [
       '3L': 'Intensité constante (3ème Ligne)',
       '34': 'Vitesse & propreté technique (Trois-Quarts)',
     },
-    consigneRightHint: 'Bonus +20 PTS',
+    consigneRightHint: 'Bonus +50 PTS',
     blocks: [
       {
         heading: '24’ E2MOM',
@@ -234,13 +249,14 @@ const INITIAL_SESSIONS: SessionItem[] = [
     mapPos: { x: 77, y: 74 },
     kind: 'extra',
     category: 'extra',
+    alwaysUnlocked: true,
   },
   {
     id: 'c1-noel',
     badgeDate: '25 Décembre • Cadeau Noël',
-    pointsLabel: '+120 PTS',
-    points: 120,
-    deadlineText: 'À titre indicatif',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Ouvert par le préparateur physique',
     title: 'Cadeau de Noël',
     subtitle: 'Défi spécial Noël',
     consigneLabel: 'CONSIGNE POSTE',
@@ -267,10 +283,10 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's4-inter-long',
-    badgeDate: '27 Décembre • Indicatif',
-    pointsLabel: '+110 PTS',
-    points: 110,
-    deadlineText: 'À titre indicatif • Avance libre dès validation',
+    badgeDate: '27 Décembre',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Débloqué après validation Course 1',
     title: 'Séance 4 : Course n°2 (30"/30")',
     subtitle: '3 x 6’ - 30"/30" • Récup 3’ • 100% VMA',
     consigneLabel: 'DISTANCE À FAIRE',
@@ -300,8 +316,8 @@ const INITIAL_SESSIONS: SessionItem[] = [
   {
     id: 'extra-course2',
     badgeDate: 'Bonus • Trêve Hivernale',
-    pointsLabel: '+20 PTS',
-    points: 20,
+    pointsLabel: '+50 PTS',
+    points: 50,
     deadlineText: 'Disponible à tout moment',
     title: 'Séance EXTRA Course',
     subtitle: 'Intermittent ou sortie course bonus',
@@ -311,7 +327,7 @@ const INITIAL_SESSIONS: SessionItem[] = [
       '3L': '62,5m navette ou 6,5 km course (3ème Ligne)',
       '34': '64,5m navette ou 7 km course (Trois-Quarts)',
     },
-    consigneRightHint: 'Bonus +20 PTS',
+    consigneRightHint: 'Bonus +50 PTS',
     blocks: [
       {
         heading: 'OPTION EXTRA COURSE',
@@ -328,13 +344,14 @@ const INITIAL_SESSIONS: SessionItem[] = [
     mapPos: { x: 34, y: 42 },
     kind: 'extra',
     category: 'extra',
+    alwaysUnlocked: true,
   },
   {
     id: 's5-fb-mat2',
-    badgeDate: '29 Décembre • Indicatif',
-    pointsLabel: '+110 PTS',
-    points: 110,
-    deadlineText: 'À titre indicatif • Avance libre dès validation',
+    badgeDate: '29 Décembre',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Débloqué après validation Muscu 2',
     title: 'Séance 5 : Musculation Full Body (N°3)',
     subtitle: 'W.UP • E2MOM 24’ • For Time • EMOM 10’',
     consigneLabel: 'CONSIGNE POSTE',
@@ -370,9 +387,9 @@ const INITIAL_SESSIONS: SessionItem[] = [
   {
     id: 'c2-nouvel-an',
     badgeDate: '31 Décembre • Nouvel An',
-    pointsLabel: '+120 PTS',
-    points: 120,
-    deadlineText: 'À titre indicatif',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Ouvert par le préparateur physique',
     title: 'Cadeau Nouvel An',
     subtitle: 'Défi spécial Nouvel An',
     consigneLabel: 'CONSIGNE POSTE',
@@ -397,10 +414,10 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's6-reprise',
-    badgeDate: '02 Janvier • Indicatif',
-    pointsLabel: '+100 PTS',
-    points: 100,
-    deadlineText: 'À titre indicatif • Avance libre dès validation',
+    badgeDate: '02 Janvier',
+    pointsLabel: '+50 PTS',
+    points: 50,
+    deadlineText: 'Débloqué après validation Course 2',
     title: 'Séance 6 : Course n°3 & Sprints',
     subtitle: '15"/15" à 90% VMA + Sprints 100%',
     consigneLabel: 'DISTANCE À FAIRE',
@@ -461,7 +478,7 @@ const INITIAL_PLAYERS: Player[] = [
     poste: 'Trois-Quarts',
     group: 'Trois-quarts',
     avatarId: 'santa',
-    points: 200,
+    points: 100,
     trainingMinutes: 85,
     completedIds: ['s1-fb', 's2-course1'],
     streakCount: 2,
@@ -476,11 +493,11 @@ const INITIAL_PLAYERS: Player[] = [
     poste: '5 de Devant',
     group: 'Avants',
     avatarId: 'reindeer',
-    points: 350,
-    trainingMinutes: 120,
-    completedIds: ['s1-fb', 's2-course1', 'c1-noel'],
-    streakCount: 3,
-    streakBonusAwarded: true,
+    points: 100,
+    trainingMinutes: 85,
+    completedIds: ['s1-fb', 's2-course1'],
+    streakCount: 2,
+    streakBonusAwarded: false,
   },
   {
     id: 'p4',
@@ -491,7 +508,7 @@ const INITIAL_PLAYERS: Player[] = [
     poste: 'Trois-Quarts',
     group: 'Trois-quarts',
     avatarId: 'elf',
-    points: 200,
+    points: 100,
     trainingMinutes: 85,
     completedIds: ['s1-fb', 's2-course1'],
     streakCount: 2,
@@ -506,7 +523,7 @@ const INITIAL_PLAYERS: Player[] = [
     poste: '3ème Ligne',
     group: 'Avants',
     avatarId: 'unicorn',
-    points: 100,
+    points: 50,
     trainingMinutes: 40,
     completedIds: ['s1-fb'],
     streakCount: 1,
@@ -518,11 +535,12 @@ const INITIAL_SUBMISSIONS: Submission[] = [
   {
     id: 'init-1',
     playerId: 'p1',
+    sessionId: 's1-fb',
     playerName: 'Maxime L.',
     avatarId: 'rugby',
     poste: '3ème Ligne',
     sessionTitle: 'Séance 1 : Musculation Full Body',
-    points: 100,
+    points: 50,
     status: 'pending',
     photoUrl: DEFAULT_FIELD_URL,
     createdAt: 'Aujourd’hui',
@@ -530,11 +548,12 @@ const INITIAL_SUBMISSIONS: Submission[] = [
   {
     id: 'init-2',
     playerId: 'p2',
+    sessionId: 's2-course1',
     playerName: 'Lucas D.',
     avatarId: 'santa',
     poste: 'Trois-Quarts',
     sessionTitle: 'Séance 2 : Course n°1',
-    points: 100,
+    points: 50,
     status: 'pending',
     photoUrl: DEFAULT_LOGO_URL,
     createdAt: 'Hier',
@@ -588,6 +607,137 @@ const INITIAL_WALL_POSTS: SessionWallPost[] = [
   },
 ];
 
+function inferSessionIdFromTitle(
+  sessionTitle: string,
+  allSessions: SessionItem[]
+): string | undefined {
+  const match = allSessions.find((s) => s.title === sessionTitle);
+  return match?.id;
+}
+
+function playerToRow(p: Player) {
+  return {
+    id: p.id,
+    first_name: p.firstName,
+    last_name: p.lastName,
+    name: p.name,
+    role_id: p.roleId,
+    poste: p.poste,
+    group: p.group,
+    avatar_id: p.avatarId,
+    points: p.points,
+    training_minutes: p.trainingMinutes,
+    completed_ids: p.completedIds,
+    streak_count: p.streakCount,
+    streak_bonus_awarded: Boolean(p.streakBonusAwarded),
+    updated_at: p.updatedAt || new Date().toISOString(),
+  };
+}
+
+function rowToPlayer(row: any): Player {
+  return {
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    name: row.name,
+    roleId: row.role_id as RoleId,
+    poste: row.poste,
+    group: row.group as GroupId,
+    avatarId: row.avatar_id as AvatarId,
+    points: Number(row.points || 0),
+    trainingMinutes: Number(row.training_minutes || 0),
+    completedIds: Array.isArray(row.completed_ids) ? row.completed_ids : [],
+    streakCount: Number(row.streak_count || 0),
+    streakBonusAwarded: Boolean(row.streak_bonus_awarded),
+    updatedAt: row.updated_at || undefined,
+  };
+}
+
+function mergePlayersList(...lists: Player[][]): Player[] {
+  const map = new Map<string, Player>();
+  for (const list of lists) {
+    for (const p of list || []) {
+      if (!p?.id) continue;
+      const existing = map.get(p.id);
+      if (!existing) {
+        map.set(p.id, p);
+      } else {
+        const existingTime = existing.updatedAt ? Date.parse(existing.updatedAt) : 0;
+        const nextTime = p.updatedAt ? Date.parse(p.updatedAt) : 0;
+        map.set(
+          p.id,
+          nextTime >= existingTime ? { ...existing, ...p } : { ...p, ...existing }
+        );
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+function submissionToRow(sub: Submission) {
+  return {
+    id: sub.id,
+    player_id: sub.playerId,
+    player_name: sub.playerName,
+    avatar_id: sub.avatarId,
+    poste: sub.poste,
+    session_title: sub.sessionTitle,
+    points: sub.points,
+    status: sub.status,
+    photo_url: sub.photoUrl || null,
+    created_at: sub.createdAt || null,
+  };
+}
+
+function rowToSubmission(
+  row: any,
+  allSessions: SessionItem[] = INITIAL_SESSIONS
+): Submission {
+  const sessionTitle = row.session_title;
+  return {
+    id: row.id,
+    playerId: row.player_id,
+    sessionId: inferSessionIdFromTitle(sessionTitle, allSessions),
+    playerName: row.player_name,
+    avatarId: row.avatar_id as AvatarId,
+    poste: row.poste,
+    sessionTitle,
+    points: Number(row.points || 0),
+    status: row.status as 'pending' | 'approved' | 'rejected',
+    photoUrl: row.photo_url || undefined,
+    createdAt: row.created_at || undefined,
+  };
+}
+
+function wallPostToRow(post: SessionWallPost) {
+  return {
+    id: post.id,
+    player_id: post.playerId,
+    player_name: post.playerName,
+    avatar_id: post.avatarId,
+    poste: post.poste,
+    caption: post.caption,
+    photo_url: post.photoUrl,
+    hearts: post.hearts,
+    created_at: post.createdAt,
+  };
+}
+
+function rowToWallPost(row: any, likedSet: Set<string>): SessionWallPost {
+  return {
+    id: row.id,
+    playerId: row.player_id,
+    playerName: row.player_name,
+    avatarId: row.avatar_id as AvatarId,
+    poste: row.poste,
+    caption: row.caption,
+    photoUrl: row.photo_url,
+    hearts: Number(row.hearts || 0),
+    likedByMe: likedSet.has(row.id),
+    createdAt: row.created_at,
+  };
+}
+
 interface PlayerBadge {
   id: string;
   label: string;
@@ -602,13 +752,14 @@ function getPlayerBadges(player: Player): PlayerBadge[] {
   const hasExtra =
     completedSet.has('extra-muscu') ||
     completedSet.has('extra-course2') ||
-    (player.points % 20 === 0 && player.completedIds.length >= 4);
+    (player.points % 30 === 0 && player.points > 0);
   if (hasExtra) {
     badges.push({
       id: 'extra',
       label: 'Chasseur d’Extra',
       emoji: '🎯',
-      meaning: 'Débloqué en validant une séance Extra bonus.',
+      meaning:
+        'Débloqué en validant une séance Extra ou une activité physique supplémentaire (+30 PTS).',
     });
   }
 
@@ -767,12 +918,27 @@ function PodiumMarches({
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'map' | 'podiums' | 'coach'>('map');
+  const [coachSectionTab, setCoachSectionTab] = useState<
+    'validations' | 'profiles' | 'sessions'
+  >('validations');
   const [selectedRole, setSelectedRole] = useState<RoleId>('3L');
   const [sessions, setSessions] = useState<SessionItem[]>(INITIAL_SESSIONS);
   const [editingSessionId, setEditingSessionId] = useState<string>(INITIAL_SESSIONS[0].id);
+  const [giftsUnlocked, setGiftsUnlocked] = useState<GiftUnlockState>(DEFAULT_GIFTS_UNLOCKED);
   const [players, setPlayers] = useState<Player[]>(INITIAL_PLAYERS);
-  const [activePlayerId, setActivePlayerId] = useState<string>(INITIAL_PLAYERS[0].id);
+  const [activePlayerId, setActivePlayerId] = useState<string>(() => {
+    try {
+      const urlPlayer = new URLSearchParams(window.location.search).get('player');
+      if (urlPlayer) return urlPlayer;
+      const savedId = localStorage.getItem(MY_PROFILE_ID_KEY);
+      if (savedId) return savedId;
+    } catch {
+      // Ignore
+    }
+    return INITIAL_PLAYERS[0].id;
+  });
   const [submissions, setSubmissions] = useState<Submission[]>(INITIAL_SUBMISSIONS);
+  const [validationTab, setValidationTab] = useState<'pending' | 'validated'>('pending');
   const [wallPosts, setWallPosts] = useState<SessionWallPost[]>(INITIAL_WALL_POSTS);
   const [wallPage, setWallPage] = useState<number>(0);
   const [postDescription, setPostDescription] = useState<string>('');
@@ -792,6 +958,8 @@ export default function App() {
   const [coachUnlocked, setCoachUnlocked] = useState<boolean>(false);
   const [coachCode, setCoachCode] = useState<string>('');
   const [toast, setToast] = useState<string | null>(null);
+  const [dbConnected, setDbConnected] = useState<boolean>(false);
+  const [syncingSessions, setSyncingSessions] = useState<boolean>(false);
   const [badgeInfo, setBadgeInfo] = useState<{
     emoji: string;
     label: string;
@@ -800,49 +968,341 @@ export default function App() {
   } | null>(null);
   const [hydrated, setHydrated] = useState<boolean>(false);
 
-  useEffect(() => {
+  const getLikedPostsSet = (): Set<string> => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0)
-          setSessions(parsed.sessions);
-        if (Array.isArray(parsed.players) && parsed.players.length > 0) {
-          setPlayers(parsed.players);
-          const foundActive =
-            parsed.players.find((p: Player) => p.id === parsed.activePlayerId) ||
-            parsed.players[0];
-          setActivePlayerId(foundActive.id);
-          setSelectedRole(foundActive.roleId || '3L');
-        }
-        if (Array.isArray(parsed.submissions)) setSubmissions(parsed.submissions);
-        if (Array.isArray(parsed.wallPosts) && parsed.wallPosts.length > 0)
-          setWallPosts(parsed.wallPosts);
+      const raw = localStorage.getItem(LIKED_POSTS_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr);
       }
     } catch {
       // Ignore
-    } finally {
-      setHydrated(true);
     }
-  }, []);
+    return new Set();
+  };
 
-  useEffect(() => {
-    if (!hydrated) return;
+  const saveLikedPostsSet = (set: Set<string>) => {
     try {
+      localStorage.setItem(LIKED_POSTS_KEY, JSON.stringify(Array.from(set)));
+    } catch {
+      // Ignore
+    }
+  };
+
+  const lockMyPlayerProfile = (playerId: string) => {
+    setActivePlayerId(playerId);
+    try {
+      localStorage.setItem(MY_PROFILE_ID_KEY, playerId);
+      const url = new URL(window.location.href);
+      url.searchParams.set('player', playerId);
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore
+    }
+  };
+
+  const persistLocalSnapshot = (
+    nextSessions: SessionItem[],
+    nextGifts: GiftUnlockState,
+    nextPlayers: Player[],
+    myProfileId: string,
+    nextSubmissions: Submission[],
+    nextWallPosts: SessionWallPost[]
+  ) => {
+    try {
+      localStorage.setItem(MY_PROFILE_ID_KEY, myProfileId);
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          sessions,
-          players,
-          activePlayerId,
-          submissions,
-          wallPosts,
+          sessions: nextSessions,
+          giftsUnlocked: nextGifts,
+          players: nextPlayers,
+          myProfileId,
+          submissions: nextSubmissions,
+          wallPosts: nextWallPosts,
         })
       );
     } catch {
       // Ignore
     }
-  }, [hydrated, sessions, players, activePlayerId, submissions, wallPosts]);
+  };
+
+  const refreshSessionsFromSupabase = async () => {
+    try {
+      const { data, error } = await supabase.from('sessions').select('*');
+      if (error || !data || data.length === 0) return null;
+
+      const byId = new Map<string, SessionItem>(
+        data
+          .filter((r: any) => r.id !== '__gift_unlocks__')
+          .map((r: any) => [r.id, r.data as SessionItem])
+      );
+      const orderedSessions = INITIAL_SESSIONS.map((s) => byId.get(s.id) || s);
+      setSessions(orderedSessions);
+
+      let nextGifts = giftsUnlocked;
+      const giftMetaRow = data.find((r: any) => r.id === '__gift_unlocks__');
+      if (giftMetaRow?.data) {
+        nextGifts = {
+          'c1-noel': Boolean(giftMetaRow.data['c1-noel']),
+          'c2-nouvel-an': Boolean(giftMetaRow.data['c2-nouvel-an']),
+        };
+        setGiftsUnlocked(nextGifts);
+      }
+
+      persistLocalSnapshot(
+        orderedSessions,
+        nextGifts,
+        players,
+        activePlayerId,
+        submissions,
+        wallPosts
+      );
+      return orderedSessions;
+    } catch {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    const loadAllData = async () => {
+      let lockedProfileId = INITIAL_PLAYERS[0].id;
+      let hasExplicitUserProfile = false;
+      let loadedSessions = INITIAL_SESSIONS;
+      let loadedGifts = DEFAULT_GIFTS_UNLOCKED;
+      let loadedPlayers = INITIAL_PLAYERS;
+      let loadedSubs = INITIAL_SUBMISSIONS;
+      let loadedWall = INITIAL_WALL_POSTS;
+
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const queryPlayer = urlParams.get('player');
+        const savedProfileId = localStorage.getItem(MY_PROFILE_ID_KEY);
+        if (queryPlayer) {
+          lockedProfileId = queryPlayer;
+          hasExplicitUserProfile = true;
+        } else if (savedProfileId) {
+          lockedProfileId = savedProfileId;
+          hasExplicitUserProfile = true;
+        }
+
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (!hasExplicitUserProfile && parsed.myProfileId) {
+            lockedProfileId = parsed.myProfileId;
+            hasExplicitUserProfile = true;
+          }
+          if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
+            loadedSessions = parsed.sessions;
+            setSessions(parsed.sessions);
+          }
+          if (parsed.giftsUnlocked) {
+            loadedGifts = {
+              'c1-noel': Boolean(parsed.giftsUnlocked['c1-noel']),
+              'c2-nouvel-an': Boolean(parsed.giftsUnlocked['c2-nouvel-an']),
+            };
+            setGiftsUnlocked(loadedGifts);
+          }
+          if (Array.isArray(parsed.players) && parsed.players.length > 0) {
+            loadedPlayers = mergePlayersList(INITIAL_PLAYERS, parsed.players);
+            setPlayers(loadedPlayers);
+            const foundLocal = loadedPlayers.find(
+              (p: Player) => p.id === lockedProfileId
+            );
+            if (foundLocal) {
+              lockMyPlayerProfile(foundLocal.id);
+              setSelectedRole(foundLocal.roleId || '3L');
+            }
+          }
+          if (Array.isArray(parsed.submissions)) {
+            loadedSubs = parsed.submissions;
+            setSubmissions(parsed.submissions);
+          }
+          if (Array.isArray(parsed.wallPosts) && parsed.wallPosts.length > 0) {
+            loadedWall = parsed.wallPosts;
+            setWallPosts(parsed.wallPosts);
+          }
+        }
+      } catch {
+        // Ignore
+      }
+
+      try {
+        const [playersRes, sessionsRes, subsRes, wallRes] = await Promise.all([
+          supabase.from('players').select('*'),
+          supabase.from('sessions').select('*'),
+          supabase.from('submissions').select('*').order('inserted_at', { ascending: false }),
+          supabase.from('wall_posts').select('*').order('inserted_at', { ascending: false }),
+        ]);
+
+        if (!active) return;
+
+        if (!playersRes.error && !sessionsRes.error && !subsRes.error && !wallRes.error) {
+          setDbConnected(true);
+
+          if (sessionsRes.data && sessionsRes.data.length > 0) {
+            const byId = new Map<string, SessionItem>(
+              sessionsRes.data
+                .filter((r: any) => r.id !== '__gift_unlocks__')
+                .map((r: any) => [r.id, r.data as SessionItem])
+            );
+            const orderedSessions = INITIAL_SESSIONS.map((s) => byId.get(s.id) || s);
+            loadedSessions = orderedSessions;
+            setSessions(orderedSessions);
+
+            const giftRow = sessionsRes.data.find((r: any) => r.id === '__gift_unlocks__');
+            if (giftRow?.data) {
+              loadedGifts = {
+                'c1-noel': Boolean(giftRow.data['c1-noel']),
+                'c2-nouvel-an': Boolean(giftRow.data['c2-nouvel-an']),
+              };
+              setGiftsUnlocked(loadedGifts);
+            }
+          } else {
+            await supabase.from('sessions').upsert([
+              ...INITIAL_SESSIONS.map((s) => ({
+                id: s.id,
+                data: s,
+                updated_at: new Date().toISOString(),
+              })),
+              {
+                id: '__gift_unlocks__',
+                data: DEFAULT_GIFTS_UNLOCKED,
+                updated_at: new Date().toISOString(),
+              },
+            ]);
+          }
+
+          if (playersRes.data && playersRes.data.length > 0) {
+            const dbPlayers = playersRes.data.map(rowToPlayer);
+            const merged = mergePlayersList(INITIAL_PLAYERS, dbPlayers);
+            loadedPlayers = merged;
+            setPlayers(merged);
+
+            const matched = merged.find((p) => p.id === lockedProfileId);
+            if (matched) {
+              lockMyPlayerProfile(matched.id);
+              setSelectedRole(matched.roleId || '3L');
+            } else if (merged[0]) {
+              setActivePlayerId(merged[0].id);
+              setSelectedRole(merged[0].roleId || '3L');
+              lockedProfileId = merged[0].id;
+            }
+          } else {
+            const toSeed = mergePlayersList(INITIAL_PLAYERS, loadedPlayers);
+            loadedPlayers = toSeed;
+            setPlayers(toSeed);
+            await supabase.from('players').upsert(toSeed.map(playerToRow));
+          }
+
+          if (subsRes.data && subsRes.data.length > 0) {
+            const mappedSubs = subsRes.data.map((r: any) =>
+              rowToSubmission(r, loadedSessions)
+            );
+            loadedSubs = mappedSubs;
+            setSubmissions(mappedSubs);
+          } else {
+            await supabase
+              .from('submissions')
+              .upsert(INITIAL_SUBMISSIONS.map(submissionToRow));
+          }
+
+          if (wallRes.data && wallRes.data.length > 0) {
+            const likedSet = getLikedPostsSet();
+            const mappedWall = wallRes.data.map((r: any) => rowToWallPost(r, likedSet));
+            loadedWall = mappedWall;
+            setWallPosts(mappedWall);
+          } else {
+            await supabase
+              .from('wall_posts')
+              .upsert(INITIAL_WALL_POSTS.map(wallPostToRow));
+          }
+
+          persistLocalSnapshot(
+            loadedSessions,
+            loadedGifts,
+            loadedPlayers,
+            lockedProfileId,
+            loadedSubs,
+            loadedWall
+          );
+        }
+      } catch {
+        // Fallback localStorage si hors-ligne
+      } finally {
+        if (active) setHydrated(true);
+      }
+    };
+
+    loadAllData();
+
+    const channel = supabase
+      .channel('xv-noel-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'players' },
+        async () => {
+          const { data } = await supabase.from('players').select('*');
+          if (data) {
+            const dbList = data.map(rowToPlayer);
+            setPlayers(mergePlayersList(INITIAL_PLAYERS, dbList));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sessions' },
+        async () => {
+          await refreshSessionsFromSupabase();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'submissions' },
+        async () => {
+          const { data } = await supabase
+            .from('submissions')
+            .select('*')
+            .order('inserted_at', { ascending: false });
+          if (data) setSubmissions(data.map((r: any) => rowToSubmission(r, loadedSessions)));
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'wall_posts' },
+        async () => {
+          const { data } = await supabase
+            .from('wall_posts')
+            .select('*')
+            .order('inserted_at', { ascending: false });
+          if (data) {
+            const likedSet = getLikedPostsSet();
+            setWallPosts(data.map((r: any) => rowToWallPost(r, likedSet)));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    persistLocalSnapshot(
+      sessions,
+      giftsUnlocked,
+      players,
+      activePlayerId,
+      submissions,
+      wallPosts
+    );
+  }, [hydrated, sessions, giftsUnlocked, players, activePlayerId, submissions, wallPosts]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -856,48 +1316,131 @@ export default function App() {
     players.find((p) => p.id === activePlayerId) || players[0];
   const currentAvatar = AVATARS.find((a) => a.id === currentPlayer.avatarId) || AVATARS[0];
   const currentRoleObj = ROLES.find((r) => r.id === currentPlayer.roleId) || ROLES[1];
-  const openSession = sessions.find((s) => s.id === openSessionId) || null;
+  const activeOpenSession = sessions.find((s) => s.id === openSessionId) || null;
   const editingSession =
     sessions.find((s) => s.id === editingSessionId) || sessions[0];
 
+  const getPreviousSessionInTrack = (session: SessionItem): SessionItem | null => {
+    if (session.kind !== 'session') return null;
+    const trackSessions = sessions.filter(
+      (item) => item.kind === 'session' && item.category === session.category
+    );
+    const idxInTrack = trackSessions.findIndex((item) => item.id === session.id);
+    if (idxInTrack <= 0) return null;
+    return trackSessions[idxInTrack - 1];
+  };
+
   const isSessionUnlocked = (index: number) => {
     const s = sessions[index];
-    if (s?.alwaysUnlocked) return true;
-    if (currentPlayer.completedIds.length > 0) return true;
-    return index === 0;
+    if (!s) return false;
+    if (s.kind === 'gift') {
+      if (s.id === 'c1-noel') return Boolean(giftsUnlocked['c1-noel']);
+      if (s.id === 'c2-nouvel-an') return Boolean(giftsUnlocked['c2-nouvel-an']);
+      return false;
+    }
+    if (s.alwaysUnlocked) return true;
+    const prevInTrack = getPreviousSessionInTrack(s);
+    if (!prevInTrack) return true;
+    return currentPlayer.completedIds.includes(prevInTrack.id);
+  };
+
+  const getSubmissionStateForSession = (
+    sessionId: string
+  ): 'none' | 'pending' | 'approved' | 'rejected' => {
+    if (currentPlayer.completedIds.includes(sessionId)) return 'approved';
+    const matchingSubs = submissions.filter(
+      (sub) => sub.playerId === currentPlayer.id && sub.sessionId === sessionId
+    );
+    if (matchingSubs.length === 0) return 'none';
+    return matchingSubs[0].status;
   };
 
   const santaSessionIndex = (() => {
     const firstUncompletedIndex = sessions.findIndex(
-      (s) => !currentPlayer.completedIds.includes(s.id)
+      (s, idx) => isSessionUnlocked(idx) && !currentPlayer.completedIds.includes(s.id)
     );
     if (firstUncompletedIndex === -1) return sessions.length - 1;
     return firstUncompletedIndex;
   })();
   const santaPos = sessions[santaSessionIndex]?.mapPos || sessions[0].mapPos;
 
-  const openSessionModal = (s: SessionItem, index: number) => {
+  const openSessionModal = async (s: SessionItem, index: number) => {
+    const latestList = (await refreshSessionsFromSupabase()) || sessions;
+    const latestSession = latestList.find((item) => item.id === s.id) || s;
+
     if (!isSessionUnlocked(index)) {
-      setToast('Valide d’abord une séance pour débloquer la suite !');
+      if (latestSession.kind === 'gift') {
+        setToast(
+          `🎁 "${latestSession.title}" est bloqué : seul le préparateur physique peut l’ouvrir depuis l’Espace Prépa.`
+        );
+        return;
+      }
+      const prev = getPreviousSessionInTrack(latestSession);
+      setToast(
+        prev
+          ? `Séance verrouillée : il faut d’abord que le prépa valide ta photo sur "${prev.title}".`
+          : 'Cette séance est verrouillée pour le moment.'
+      );
       return;
     }
-    setOpenSessionId(s.id);
+    setOpenSessionId(latestSession.id);
     setProofPhotoUrl(null);
-    setSecondsLeft(s.defaultSeconds);
+    setSecondsLeft(latestSession.defaultSeconds);
     setTimerRunning(false);
-    setChronoMode(s.category === 'course' ? 'course' : 'seance');
+    setChronoMode(latestSession.category === 'course' ? 'course' : 'seance');
   };
 
-  const handleRoleSelect = (roleId: RoleId) => {
+  const handleToggleGiftUnlock = async (giftId: 'c1-noel' | 'c2-nouvel-an') => {
+    const nextValue = !giftsUnlocked[giftId];
+    const nextState: GiftUnlockState = {
+      ...giftsUnlocked,
+      [giftId]: nextValue,
+    };
+    setGiftsUnlocked(nextState);
+    persistLocalSnapshot(
+      sessions,
+      nextState,
+      players,
+      activePlayerId,
+      submissions,
+      wallPosts
+    );
+    const label = giftId === 'c1-noel' ? 'Cadeau de Noël' : 'Cadeau Nouvel An';
+    setToast(
+      nextValue
+        ? `🎁 ${label} est maintenant OUVERT sur le parcours des joueurs !`
+        : `🔒 ${label} a été remis en mode BLOQUÉ.`
+    );
+    await supabase.from('sessions').upsert({
+      id: '__gift_unlocks__',
+      data: nextState,
+      updated_at: new Date().toISOString(),
+    });
+  };
+
+  const handleRoleSelect = async (roleId: RoleId) => {
     setSelectedRole(roleId);
     const r = ROLES.find((item) => item.id === roleId)!;
-    setPlayers((prev) =>
-      prev.map((p) =>
-        p.id === currentPlayer.id
-          ? { ...p, roleId, poste: r.short, group: r.group }
-          : p
-      )
+    const updatedPlayer: Player = {
+      ...currentPlayer,
+      roleId,
+      poste: r.short,
+      group: r.group,
+      updatedAt: new Date().toISOString(),
+    };
+    const nextPlayers = players.map((p) =>
+      p.id === currentPlayer.id ? updatedPlayer : p
     );
+    setPlayers(nextPlayers);
+    persistLocalSnapshot(
+      sessions,
+      giftsUnlocked,
+      nextPlayers,
+      currentPlayer.id,
+      submissions,
+      wallPosts
+    );
+    await supabase.from('players').upsert(playerToRow(updatedPlayer));
   };
 
   const handleOpenJoinModal = () => {
@@ -908,7 +1451,7 @@ export default function App() {
     setJoinModalOpen(true);
   };
 
-  const handleJoinSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleJoinSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const first = joinFirstName.trim();
     const last = joinLastName.trim();
@@ -916,23 +1459,27 @@ export default function App() {
       setToast('Merci de renseigner ton prénom et ton nom.');
       return;
     }
-
     const roleObj = ROLES.find((r) => r.id === joinRoleId) || ROLES[1];
     const displayName = `${first} ${last}`;
-    const normalizedKey = displayName.toLowerCase();
-
+    const normalizedKey = displayName.trim().toLowerCase();
     const existingPlayer = players.find(
       (p) => p.name.trim().toLowerCase() === normalizedKey
     );
-
     if (existingPlayer) {
-      setActivePlayerId(existingPlayer.id);
+      lockMyPlayerProfile(existingPlayer.id);
       setSelectedRole(existingPlayer.roleId);
       setJoinModalOpen(false);
+      persistLocalSnapshot(
+        sessions,
+        giftsUnlocked,
+        players,
+        existingPlayer.id,
+        submissions,
+        wallPosts
+      );
       setToast(`Bon retour ${existingPlayer.name} ! Ta progression est chargée.`);
       return;
     }
-
     const newPlayer: Player = {
       id: `p-${Date.now()}`,
       firstName: first,
@@ -947,13 +1494,75 @@ export default function App() {
       completedIds: [],
       streakCount: 0,
       streakBonusAwarded: false,
+      updatedAt: new Date().toISOString(),
     };
-
-    setPlayers((prev) => [...prev, newPlayer]);
-    setActivePlayerId(newPlayer.id);
+    const nextPlayers = [...players, newPlayer];
+    setPlayers(nextPlayers);
+    lockMyPlayerProfile(newPlayer.id);
     setSelectedRole(roleObj.id);
     setJoinModalOpen(false);
-    setToast(`Bienvenue ${displayName} (${roleObj.label}) ! Profil enregistré.`);
+    persistLocalSnapshot(
+      sessions,
+      giftsUnlocked,
+      nextPlayers,
+      newPlayer.id,
+      submissions,
+      wallPosts
+    );
+    setToast(`Bienvenue ${displayName} (${roleObj.label}) ! Ton profil est sauvegardé.`);
+    await supabase.from('players').upsert(playerToRow(newPlayer));
+  };
+
+  const handleCopyPlayerLink = async (player: Player) => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('player', player.id);
+      await navigator.clipboard.writeText(url.toString());
+      setToast(`Lien personnel de ${player.name} copié dans le presse-papiers !`);
+    } catch {
+      setToast(`Identifiant profil : ${player.id}`);
+    }
+  };
+
+  const handleDeletePlayer = async (player: Player) => {
+    const confirmed = window.confirm(
+      `Supprimer définitivement le profil de "${player.name}" (${player.poste}) ainsi que ses photos et ses points ?`
+    );
+    if (!confirmed) return;
+
+    const nextPlayers = players.filter((p) => p.id !== player.id);
+    const nextSubmissions = submissions.filter((s) => s.playerId !== player.id);
+    const nextWallPosts = wallPosts.filter((w) => w.playerId !== player.id);
+
+    const fallbackPlayer = nextPlayers[0] || INITIAL_PLAYERS[0];
+    const nextActiveId =
+      activePlayerId === player.id ? fallbackPlayer.id : activePlayerId;
+
+    setPlayers(nextPlayers);
+    setSubmissions(nextSubmissions);
+    setWallPosts(nextWallPosts);
+
+    if (activePlayerId === player.id) {
+      lockMyPlayerProfile(fallbackPlayer.id);
+      setSelectedRole(fallbackPlayer.roleId || '3L');
+    }
+
+    persistLocalSnapshot(
+      sessions,
+      giftsUnlocked,
+      nextPlayers,
+      nextActiveId,
+      nextSubmissions,
+      nextWallPosts
+    );
+
+    setToast(`Profil de ${player.name} supprimé.`);
+
+    await Promise.all([
+      supabase.from('players').delete().eq('id', player.id),
+      supabase.from('submissions').delete().eq('player_id', player.id),
+      supabase.from('wall_posts').delete().eq('player_id', player.id),
+    ]);
   };
 
   const handleProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -986,7 +1595,7 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  const handleCreateWallPost = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleCreateWallPost = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!postDescription.trim() && !postPhotoUrl) {
       setToast('Ajoute une photo ou une description de séance !');
@@ -1004,75 +1613,71 @@ export default function App() {
       likedByMe: true,
       createdAt: 'À l’instant • Trêve RCA',
     };
+    const likedSet = getLikedPostsSet();
+    likedSet.add(newPost.id);
+    saveLikedPostsSet(likedSet);
     setWallPosts((prev) => [newPost, ...prev]);
     setWallPage(0);
     setPostDescription('');
     setPostPhotoUrl(null);
     setToast(`Publication de ${currentPlayer.name} ajoutée au Mur des Séances !`);
+    await supabase.from('wall_posts').insert(wallPostToRow(newPost));
   };
 
-  const handleToggleHeart = (postId: string) => {
+  const handleToggleHeart = async (postId: string) => {
+    const targetPost = wallPosts.find((p) => p.id === postId);
+    if (!targetPost) return;
+    const alreadyLiked = Boolean(targetPost.likedByMe);
+    const nextHearts = alreadyLiked ? Math.max(0, targetPost.hearts - 1) : targetPost.hearts + 1;
+    const likedSet = getLikedPostsSet();
+    if (alreadyLiked) {
+      likedSet.delete(postId);
+    } else {
+      likedSet.add(postId);
+    }
+    saveLikedPostsSet(likedSet);
     setWallPosts((prev) =>
-      prev.map((post) => {
-        if (post.id !== postId) return post;
-        const alreadyLiked = Boolean(post.likedByMe);
-        return {
-          ...post,
-          likedByMe: !alreadyLiked,
-          hearts: alreadyLiked ? Math.max(0, post.hearts - 1) : post.hearts + 1,
-        };
-      })
+      prev.map((post) =>
+        post.id === postId
+          ? { ...post, likedByMe: !alreadyLiked, hearts: nextHearts }
+          : post
+      )
     );
+    await supabase
+      .from('wall_posts')
+      .update({ hearts: nextHearts })
+      .eq('id', postId);
   };
 
-  const handleValidateSession = (s: SessionItem) => {
-    const alreadyDone = currentPlayer.completedIds.includes(s.id);
-    let unlockedStreakBonus = false;
+  const handleValidateSession = async (s: SessionItem) => {
+    if (!proofPhotoUrl) {
+      setToast('📷 Photo obligatoire : dépose une photo de ta séance avant de valider !');
+      return;
+    }
 
-    setPlayers((prev) =>
-      prev.map((p) => {
-        if (p.id !== currentPlayer.id) return p;
-        const nextStreak = alreadyDone ? p.streakCount : p.streakCount + 1;
-        const shouldAwardStreak = nextStreak >= 3 && !p.streakBonusAwarded;
-        if (shouldAwardStreak) unlockedStreakBonus = true;
+    const newSubmission: Submission = {
+      id: `sub-${Date.now()}`,
+      playerId: currentPlayer.id,
+      sessionId: s.id,
+      playerName: currentPlayer.name,
+      avatarId: currentPlayer.avatarId,
+      poste: currentPlayer.poste,
+      sessionTitle: s.title,
+      points: s.points,
+      status: 'pending',
+      photoUrl: proofPhotoUrl,
+      createdAt: 'À l’instant',
+    };
 
-        const baseGain = alreadyDone ? 0 : s.points;
-        const streakGain = shouldAwardStreak ? 30 : 0;
-
-        return {
-          ...p,
-          points: p.points + baseGain + streakGain,
-          trainingMinutes: alreadyDone
-            ? p.trainingMinutes
-            : p.trainingMinutes + Math.round(s.defaultSeconds / 60),
-          completedIds: alreadyDone ? p.completedIds : [...p.completedIds, s.id],
-          streakCount: nextStreak,
-          streakBonusAwarded: p.streakBonusAwarded || shouldAwardStreak,
-        };
-      })
-    );
-
-    setSubmissions((prev) => [
-      {
-        id: `sub-${Date.now()}`,
-        playerId: currentPlayer.id,
-        playerName: currentPlayer.name,
-        avatarId: currentPlayer.avatarId,
-        poste: currentPlayer.poste,
-        sessionTitle: s.title,
-        points: s.points,
-        status: 'pending',
-        photoUrl: proofPhotoUrl || undefined,
-        createdAt: 'À l’instant',
-      },
-      ...prev,
-    ]);
-
+    setSubmissions((prev) => [newSubmission, ...prev]);
+    setProofPhotoUrl(null);
+    setTimerRunning(false);
+    setOpenSessionId(null);
     setToast(
-      unlockedStreakBonus
-        ? `🔥 3 d'affilée : badge + 30 PTS bonus • +${s.points} PTS (${currentPlayer.name}) !`
-        : `${s.title} validée pour ${currentPlayer.name} (+${s.points} PTS) !`
+      `Photo envoyée pour "${s.title}" ! En attente de validation par le prépa pour débloquer la suite.`
     );
+
+    await supabase.from('submissions').insert(submissionToRow(newSubmission));
   };
 
   const handleOpenExtraModal = () => {
@@ -1080,86 +1685,188 @@ export default function App() {
     setExtraModalOpen(true);
   };
 
-  const handleSubmitExtra = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmitExtra = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!extraPhotoUrl) {
-      setToast('Merci de joindre une photo de ta séance extra avant de valider.');
+      setToast(
+        '📷 Photo obligatoire : merci de joindre une photo de ton activité physique supplémentaire.'
+      );
       return;
     }
-
-    let unlockedStreakBonus = false;
-    setPlayers((prev) =>
-      prev.map((p) => {
-        if (p.id !== currentPlayer.id) return p;
-        const nextStreak = p.streakCount + 1;
-        const shouldAwardStreak = nextStreak >= 3 && !p.streakBonusAwarded;
-        if (shouldAwardStreak) unlockedStreakBonus = true;
-        return {
-          ...p,
-          points: p.points + 20 + (shouldAwardStreak ? 30 : 0),
-          trainingMinutes: p.trainingMinutes + 30,
-          streakCount: nextStreak,
-          streakBonusAwarded: p.streakBonusAwarded || shouldAwardStreak,
-        };
-      })
-    );
-
-    setSubmissions((prev) => [
-      {
-        id: `extra-${Date.now()}`,
-        playerId: currentPlayer.id,
-        playerName: currentPlayer.name,
-        avatarId: currentPlayer.avatarId,
-        poste: currentPlayer.poste,
-        sessionTitle: 'Séance Extra (+20 PTS)',
-        points: 20,
-        status: 'pending',
-        photoUrl: extraPhotoUrl,
-        createdAt: 'À l’instant',
-      },
-      ...prev,
-    ]);
-
+    const newExtraSubmission: Submission = {
+      id: `extra-${Date.now()}`,
+      playerId: currentPlayer.id,
+      playerName: currentPlayer.name,
+      avatarId: currentPlayer.avatarId,
+      poste: currentPlayer.poste,
+      sessionTitle: 'Activité physique supplémentaire (+30 PTS)',
+      points: 30,
+      status: 'pending',
+      photoUrl: extraPhotoUrl,
+      createdAt: 'À l’instant',
+    };
+    setSubmissions((prev) => [newExtraSubmission, ...prev]);
     setExtraModalOpen(false);
     setExtraPhotoUrl(null);
     setToast(
-      unlockedStreakBonus
-        ? `🔥 3 d’affilée : badge + 30 PTS bonus • Séance Extra (+20 PTS) pour ${currentPlayer.name} !`
-        : `Séance Extra envoyée par ${currentPlayer.name} dans l’Espace Prépa (+20 PTS) !`
+      `Photo d'activité physique supplémentaire envoyée par ${currentPlayer.name} ! En attente de validation par le prépa.`
     );
+    await supabase.from('submissions').insert(submissionToRow(newExtraSubmission));
   };
 
-  const handleCoachSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleCoachSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (coachCode.trim() === '1900') {
+    if (coachCode.trim() === COACH_CODE) {
       setCoachUnlocked(true);
+      await refreshSessionsFromSupabase();
       setToast('Espace Prépa déverrouillé.');
     } else {
-      setToast('Code incorrect (indice : 1900).');
+      setToast('Code incorrect.');
     }
   };
 
-  const handleUpdateSubmissionStatus = (id: string, nextStatus: 'approved' | 'rejected') => {
+  const handleUpdateSubmissionStatus = async (
+    id: string,
+    nextStatus: 'approved' | 'rejected'
+  ) => {
+    const sub = submissions.find((item) => item.id === id);
+    if (!sub) return;
+
+    const prevStatus = sub.status;
     setSubmissions((prev) =>
       prev.map((item) => (item.id === id ? { ...item, status: nextStatus } : item))
     );
-    setToast(
-      nextStatus === 'approved'
-        ? 'Photo et séance validées par le staff !'
-        : 'Soumission marquée comme refusée.'
-    );
+
+    if (nextStatus === 'approved' && prevStatus !== 'approved') {
+      const targetPlayer = players.find((p) => p.id === sub.playerId);
+      if (targetPlayer) {
+        const resolvedSessionId =
+          sub.sessionId || inferSessionIdFromTitle(sub.sessionTitle, sessions);
+        const sessionObj = resolvedSessionId
+          ? sessions.find((s) => s.id === resolvedSessionId)
+          : undefined;
+        const alreadyCompleted = resolvedSessionId
+          ? targetPlayer.completedIds.includes(resolvedSessionId)
+          : false;
+
+        const nextStreak = alreadyCompleted
+          ? targetPlayer.streakCount
+          : targetPlayer.streakCount + 1;
+        const unlockedStreakBonus =
+          nextStreak >= 3 && !targetPlayer.streakBonusAwarded;
+        const pointsGain = alreadyCompleted
+          ? 0
+          : sub.points + (unlockedStreakBonus ? 30 : 0);
+        const minutesGain = alreadyCompleted
+          ? 0
+          : sessionObj
+          ? Math.round(sessionObj.defaultSeconds / 60)
+          : 30;
+        const nextCompletedIds =
+          resolvedSessionId && !alreadyCompleted
+            ? [...targetPlayer.completedIds, resolvedSessionId]
+            : targetPlayer.completedIds;
+
+        const updatedPlayer: Player = {
+          ...targetPlayer,
+          points: targetPlayer.points + pointsGain,
+          trainingMinutes: targetPlayer.trainingMinutes + minutesGain,
+          completedIds: nextCompletedIds,
+          streakCount: nextStreak,
+          streakBonusAwarded:
+            targetPlayer.streakBonusAwarded || unlockedStreakBonus,
+          updatedAt: new Date().toISOString(),
+        };
+
+        setPlayers((prev) =>
+          prev.map((p) => (p.id === updatedPlayer.id ? updatedPlayer : p))
+        );
+        await supabase.from('players').upsert(playerToRow(updatedPlayer));
+      }
+      setToast(
+        `Photo validée par le prépa pour ${sub.playerName} : points attribués et étape suivante débloquée !`
+      );
+    } else if (nextStatus === 'rejected') {
+      setToast(`Soumission de ${sub.playerName} refusée.`);
+    }
+
+    await supabase
+      .from('submissions')
+      .update({ status: nextStatus })
+      .eq('id', id);
   };
 
-  const handleUpdateSessionField = (
+  const handleUpdateSessionField = async (
     sessionId: string,
     updater: (prev: SessionItem) => SessionItem
   ) => {
-    setSessions((prev) =>
-      prev.map((s) => (s.id === sessionId ? updater(s) : s))
+    const target = sessions.find((s) => s.id === sessionId);
+    if (!target) return;
+    const updatedSession = updater(target);
+    const nextSessions = sessions.map((s) =>
+      s.id === sessionId ? updatedSession : s
     );
+    setSessions(nextSessions);
+    persistLocalSnapshot(
+      nextSessions,
+      giftsUnlocked,
+      players,
+      activePlayerId,
+      submissions,
+      wallPosts
+    );
+    await supabase.from('sessions').upsert({
+      id: sessionId,
+      data: updatedSession,
+      updated_at: new Date().toISOString(),
+    });
   };
 
+  const handlePublishSessionUpdate = async (sessionToPublish: SessionItem) => {
+    setSyncingSessions(true);
+    try {
+      const nextSessions = sessions.map((s) =>
+        s.id === sessionToPublish.id ? sessionToPublish : s
+      );
+      setSessions(nextSessions);
+      persistLocalSnapshot(
+        nextSessions,
+        giftsUnlocked,
+        players,
+        activePlayerId,
+        submissions,
+        wallPosts
+      );
+
+      const { error } = await supabase.from('sessions').upsert({
+        id: sessionToPublish.id,
+        data: sessionToPublish,
+        updated_at: new Date().toISOString(),
+      });
+
+      if (error) {
+        setToast(
+          `Modifications enregistrées en local pour "${sessionToPublish.title}" (${error.message}).`
+        );
+      } else {
+        await refreshSessionsFromSupabase();
+        setToast(
+          `🔄 "${sessionToPublish.title}" actualisée et publiée sur l'écran principal des joueurs !`
+        );
+      }
+    } finally {
+      setSyncingSessions(false);
+    }
+  };
+
+  const pendingSubmissions = submissions.filter((s) => s.status === 'pending');
+  const validatedSubmissions = submissions.filter((s) => s.status !== 'pending');
+  const displayedSubmissions =
+    validationTab === 'pending' ? pendingSubmissions : validatedSubmissions;
+
   const sortedPlayers = [...players].sort((a, b) => b.points - a.points);
+  const demoPlayerIds = new Set(INITIAL_PLAYERS.map((p) => p.id));
+  const createdPlayers = sortedPlayers.filter((p) => !demoPlayerIds.has(p.id));
   const top3Global = sortedPlayers.slice(0, 3);
   const avantsPoints = players
     .filter((p) => p.group === 'Avants')
@@ -1171,17 +1878,20 @@ export default function App() {
   const avantsPct =
     totalClashPoints > 0 ? Math.round((avantsPoints / totalClashPoints) * 100) : 50;
   const troisQuartsPct = totalClashPoints > 0 ? 100 - avantsPct : 50;
-
   const totalWallPages = Math.max(1, Math.ceil(wallPosts.length / 3));
   const safeWallPage = Math.min(wallPage, totalWallPages - 1);
   const visibleWallPosts = wallPosts.slice(safeWallPage * 3, safeWallPage * 3 + 3);
   const topHeartsPostId = [...wallPosts].sort((a, b) => b.hearts - a.hearts)[0]?.id;
-
   const trailPoints = sessions.map((s) => `${s.mapPos.x},${s.mapPos.y}`).join(' ');
+
+  const giftDisplayLines = activeOpenSession
+    ? activeOpenSession.blocks[0]?.lines.filter((l) => l.trim().length > 0) ||
+      [activeOpenSession.consigneByRole[selectedRole]].filter(Boolean)
+    : [];
 
   return (
     <div className="fixed inset-0 w-screen h-screen overflow-y-auto overflow-x-hidden bg-[#070b14] text-slate-100 flex flex-col lg:flex-row">
-      {/* BARRE LATÉRALE GAUCHE */}
+      {/* BARRE LATÉRALE GAUCHE : ESPACE STRICT DU JOUEUR */}
       <aside className="w-full lg:w-60 shrink-0 bg-[#0b1120] border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between p-4">
         <div className="space-y-5">
           <div className="flex flex-col items-center text-center gap-2">
@@ -1192,11 +1902,13 @@ export default function App() {
             />
             <h1 className="font-extrabold text-base text-white">Le XV de Noël</h1>
           </div>
-
           <nav className="grid grid-cols-3 lg:grid-cols-1 gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveTab('map')}
+              onClick={async () => {
+                setActiveTab('map');
+                await refreshSessionsFromSupabase();
+              }}
               className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition text-left ${
                 activeTab === 'map'
                   ? 'bg-blue-600 text-white shadow-md shadow-blue-900/50'
@@ -1206,7 +1918,6 @@ export default function App() {
               <span>🎄</span>
               <span className="truncate">Challenge Noël</span>
             </button>
-
             <button
               type="button"
               onClick={() => setActiveTab('podiums')}
@@ -1219,7 +1930,6 @@ export default function App() {
               <span>🏆</span>
               <span className="truncate">Podiums</span>
             </button>
-
             <button
               type="button"
               onClick={() => setActiveTab('coach')}
@@ -1234,7 +1944,6 @@ export default function App() {
             </button>
           </nav>
         </div>
-
         <div className="mt-6 pt-4 border-t border-slate-800/80 space-y-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-lg">
@@ -1247,13 +1956,12 @@ export default function App() {
               </p>
             </div>
           </div>
-
           <button
             type="button"
             onClick={handleOpenJoinModal}
             className="w-full py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs transition"
           >
-            🔗 Rejoindre par Lien
+            🔗 Créer / Retrouver mon profil
           </button>
         </div>
       </aside>
@@ -1270,15 +1978,19 @@ export default function App() {
             <span className="text-sm font-black tracking-wide text-white">
               Rugby Club Amiénois 🎅
             </span>
+            {dbConnected && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">
+                ● En direct
+              </span>
+            )}
           </div>
-
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={handleOpenExtraModal}
               className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition"
             >
-              + Séance Extra <span className="text-amber-400">+20 PTS</span>
+              + Activité physique supplémentaire <span className="text-amber-400">+30 PTS</span>
             </button>
             <div className="px-3 py-1.5 rounded-full bg-slate-800/90 border border-amber-400/30 text-xs font-black text-amber-400">
               🪙 {currentPlayer.points} PTS
@@ -1322,10 +2034,9 @@ export default function App() {
                   <span>Challenge Noël</span>
                 </h2>
                 <p className="text-xs text-slate-300">
-                  • Départ d&apos;une séance → séance validée → déblocage de la séance d&apos;après • 3 séances d&apos;affilée = un badge et des points bonus.
+                  • Photo obligatoire pour envoyer une séance → déblocage de la séance suivante uniquement après validation du prépa • Cadeaux ouverts uniquement par la prépa.
                 </p>
               </div>
-
               <div className="relative flex-1 min-h-[720px] w-full rounded-2xl border border-slate-700/80 bg-gradient-to-b from-slate-800 via-emerald-950 to-slate-900 overflow-hidden shadow-2xl">
                 <img
                   src={DEFAULT_FIELD_URL}
@@ -1333,7 +2044,6 @@ export default function App() {
                   className="absolute inset-0 w-full h-full object-cover opacity-70 pointer-events-none"
                 />
                 <div className="absolute inset-0 bg-slate-950/25 pointer-events-none" />
-
                 <svg
                   viewBox="0 0 100 100"
                   preserveAspectRatio="none"
@@ -1349,7 +2059,6 @@ export default function App() {
                     strokeLinejoin="round"
                   />
                 </svg>
-
                 <div
                   style={{ left: '60%', top: '5%' }}
                   className="absolute -translate-x-1/2 -translate-y-1/2 z-[6] text-2xl pointer-events-none drop-shadow"
@@ -1357,7 +2066,6 @@ export default function App() {
                 >
                   ⭐
                 </div>
-
                 <div
                   style={{
                     left: `${santaPos.x}%`,
@@ -1370,13 +2078,13 @@ export default function App() {
                     🎅🛷
                   </span>
                 </div>
-
                 {sessions.map((s, idx) => {
                   const unlocked = isSessionUnlocked(idx);
-                  const isValidated = currentPlayer.completedIds.includes(s.id);
+                  const subState = getSubmissionStateForSession(s.id);
+                  const isValidated = subState === 'approved';
+                  const isPending = subState === 'pending';
                   const isExtra = s.kind === 'extra';
                   const isGift = s.kind === 'gift';
-
                   return (
                     <button
                       key={s.id}
@@ -1395,6 +2103,8 @@ export default function App() {
                             ? 'bg-slate-900/95 border-slate-600 text-slate-400'
                             : isValidated
                             ? 'bg-emerald-500 border-emerald-200 text-slate-950'
+                            : isPending
+                            ? 'bg-amber-500 border-amber-200 text-slate-950'
                             : isGift
                             ? 'bg-amber-400 border-white text-slate-950'
                             : isExtra
@@ -1404,7 +2114,6 @@ export default function App() {
                       >
                         {!unlocked ? '🔒' : isGift ? '🎁' : isExtra ? '🔥' : '🏉'}
                       </div>
-
                       {!unlocked && (
                         <span className="mt-0.5 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-300 text-[9px] font-black uppercase tracking-wider shadow">
                           BLOQUÉ
@@ -1415,12 +2124,16 @@ export default function App() {
                           VALIDÉ
                         </span>
                       )}
-                      {unlocked && isExtra && !isValidated && (
+                      {unlocked && !isValidated && isPending && (
+                        <span className="mt-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black uppercase tracking-wider shadow">
+                          EN ATTENTE PRÉPA
+                        </span>
+                      )}
+                      {unlocked && !isValidated && !isPending && isExtra && (
                         <span className="mt-0.5 px-1.5 py-0.5 rounded bg-purple-600 text-white text-[9px] font-black uppercase tracking-wider shadow">
                           EXTRA
                         </span>
                       )}
-
                       <span className="mt-0.5 px-2 py-0.5 rounded bg-slate-950/90 border border-white/10 text-[10px] font-bold text-white whitespace-nowrap max-w-[135px] truncate shadow">
                         {s.mapLabel}
                       </span>
@@ -1442,10 +2155,9 @@ export default function App() {
                   <span>Challenge Noël • Podiums</span>
                 </h2>
                 <p className="text-xs text-slate-300">
-                  • Départ d&apos;une séance → séance validée → déblocage de la séance d&apos;après • 3 séances d&apos;affilée = un badge et des points bonus.
+                  • Photo obligatoire pour envoyer une séance → déblocage de la séance suivante uniquement après validation du prépa • 3 séances d&apos;affilée = badge et points bonus.
                 </p>
               </div>
-
               <section className="bg-[#0b1120] border border-amber-400/45 rounded-2xl p-5 space-y-2 shadow-lg">
                 <p className="text-xs font-black uppercase tracking-wider text-amber-400">
                   1. Classement Global • Podium
@@ -1458,12 +2170,10 @@ export default function App() {
                   }
                 />
               </section>
-
               <section className="bg-[#0b1120] border border-slate-800 rounded-2xl p-5 space-y-3">
                 <p className="text-xs font-black uppercase tracking-wider text-sky-400">
                   2. Clash Avants / Trois-Quarts
                 </p>
-
                 <div className="flex items-center justify-between text-xs sm:text-sm font-black">
                   <span className="text-amber-300">
                     🦏 Avants • <span className="text-white">{avantsPoints} PTS</span>
@@ -1472,7 +2182,6 @@ export default function App() {
                     Trois-Quarts 🐆 • <span className="text-white">{troisQuartsPoints} PTS</span>
                   </span>
                 </div>
-
                 <div className="w-full h-6 rounded-full bg-slate-800 overflow-hidden flex border border-slate-700 font-black text-[11px]">
                   <div
                     style={{ width: `${avantsPct}%` }}
@@ -1488,12 +2197,10 @@ export default function App() {
                   </div>
                 </div>
               </section>
-
               <section className="bg-[#0b1120] border border-slate-800 rounded-2xl p-5 space-y-4">
                 <p className="text-xs font-black uppercase tracking-wider text-emerald-400">
                   3. Podiums par Poste
                 </p>
-
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {ROLES.map((role) => {
                     const roleTop3 = sortedPlayers
@@ -1519,7 +2226,6 @@ export default function App() {
                   })}
                 </div>
               </section>
-
               <section className="bg-[#0b1120] border border-slate-800 rounded-2xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-1">
@@ -1530,7 +2236,6 @@ export default function App() {
                       Ajoute une photo de séance et sa description, et vote avec des cœurs ❤️.
                     </p>
                   </div>
-
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -1555,7 +2260,6 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-
                 <form
                   onSubmit={handleCreateWallPost}
                   className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3"
@@ -1567,7 +2271,6 @@ export default function App() {
                     placeholder={`Description de la séance pour ${currentPlayer.name} (ex: 6,5 km en 31 min...)`}
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white"
                   />
-
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="text-xs font-bold text-slate-300 cursor-pointer">
                       📷 Photo de la séance :
@@ -1578,7 +2281,6 @@ export default function App() {
                         className="block mt-1 text-[11px] text-slate-400"
                       />
                     </label>
-
                     <button
                       type="submit"
                       className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition"
@@ -1586,7 +2288,6 @@ export default function App() {
                       Publier sur le Mur des Séances
                     </button>
                   </div>
-
                   {postPhotoUrl && (
                     <img
                       src={postPhotoUrl}
@@ -1595,7 +2296,6 @@ export default function App() {
                     />
                   )}
                 </form>
-
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {visibleWallPosts.map((post) => (
                     <article
@@ -1634,7 +2334,6 @@ export default function App() {
                           </p>
                         </div>
                       </div>
-
                       <div className="px-4 py-3 border-t border-slate-800/80 flex items-center justify-between">
                         <span className="text-xs text-slate-400">Voter</span>
                         <button
@@ -1664,10 +2363,9 @@ export default function App() {
                   <span>Challenge Noël • Espace Prépa</span>
                 </h2>
                 <p className="text-xs text-slate-300">
-                  • Départ d&apos;une séance → séance validée → déblocage de la séance d&apos;après • 3 séances d&apos;affilée = un badge et des points bonus.
+                  • Consulte ou supprime les profils créés • Ouvre les cadeaux quand tu le souhaites • Valide ou refuse les photos • Actualise les séances.
                 </p>
               </div>
-
               {!coachUnlocked ? (
                 <div className="bg-[#0b1120] border border-slate-800 rounded-2xl p-5">
                   <form onSubmit={handleCoachSubmit} className="space-y-3">
@@ -1675,14 +2373,14 @@ export default function App() {
                       🛡️ Accès Staff
                     </h3>
                     <p className="text-xs text-slate-400">
-                      Entre le code préparateur physique pour consulter les séances validées, vérifier toutes les séances sur le terrain et modifier leur contenu.
+                      Entre le code préparateur physique pour voir les profils créés, valider les photos et gérer le parcours.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <input
                         type="password"
                         value={coachCode}
                         onChange={(e) => setCoachCode(e.target.value)}
-                        placeholder="Code Prépa (1900)"
+                        placeholder="Entrer code"
                         className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"
                       />
                       <button
@@ -1696,284 +2394,455 @@ export default function App() {
                 </div>
               ) : (
                 <>
-                  <section className="bg-[#0b1120] border border-slate-800 rounded-2xl p-5 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-base font-black text-white">
-                        Suivi des joueurs & publications ({players.length} joueurs • {submissions.length} validations)
-                      </h3>
+                  {/* NAVIGATION INTERNE ESPACE PRÉPA */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0b1120] border border-slate-800 rounded-2xl p-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setCoachUnlocked(false)}
-                        className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+                        onClick={() => setCoachSectionTab('validations')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                          coachSectionTab === 'validations'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                        }`}
                       >
-                        Verrouiller
+                        📸 Validations ({pendingSubmissions.length} en attente)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoachSectionTab('profiles')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                          coachSectionTab === 'profiles'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        👥 Profils créés ({createdPlayers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoachSectionTab('sessions')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                          coachSectionTab === 'sessions'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        🎄 Cadeaux & Séances
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setCoachUnlocked(false)}
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+                    >
+                      Verrouiller
+                    </button>
+                  </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {players.map((p) => (
-                        <div
-                          key={p.id}
-                          className="rounded-xl bg-slate-900/90 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs font-black text-white truncate">
-                              {AVATARS.find((a) => a.id === p.avatarId)?.emoji || '🏉'} {p.name}
-                            </p>
-                            <p className="text-[11px] text-slate-400 truncate">
-                              {p.poste} • {p.completedIds.length} séance(s)
-                            </p>
-                          </div>
-                          <span className="text-xs font-black text-amber-400 shrink-0">
-                            {p.points} PTS
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {submissions.length === 0 ? (
-                      <p className="text-xs text-slate-400">
-                        Aucune séance soumise pour le moment.
-                      </p>
-                    ) : (
-                      <div className="space-y-3">
-                        {submissions.map((sub) => (
-                          <div
-                            key={sub.id}
-                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  {/* ONGLET 1 : VALIDATION DES PHOTOS */}
+                  {coachSectionTab === 'validations' && (
+                    <section className="bg-[#0b1120] border border-slate-800 rounded-2xl p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="text-base font-black text-white">
+                          Validation des photos ({submissions.length} au total)
+                        </h3>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setValidationTab('pending')}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-black border transition ${
+                              validationTab === 'pending'
+                                ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                            }`}
                           >
-                            <div className="flex items-start gap-3">
-                              <span className="text-2xl">
-                                {AVATARS.find((a) => a.id === sub.avatarId)?.emoji || '🏉'}
-                              </span>
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-black text-sm text-white">
-                                    {sub.playerName}
-                                  </span>
-                                  <span className="text-xs text-slate-400">
-                                    • {sub.poste} {sub.createdAt ? `• ${sub.createdAt}` : ''}
-                                  </span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                      sub.status === 'approved'
-                                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            ⏳ À valider ({pendingSubmissions.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setValidationTab('validated')}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-black border transition ${
+                              validationTab === 'validated'
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                                : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                            }`}
+                          >
+                            ✅ Déjà validé ({validatedSubmissions.length})
+                          </button>
+                        </div>
+                      </div>
+
+                      {displayedSubmissions.length === 0 ? (
+                        <p className="text-xs text-slate-400 py-2">
+                          {validationTab === 'pending'
+                            ? 'Aucune photo en attente de validation pour le moment.'
+                            : 'Aucune photo traitée dans cet onglet pour le moment.'}
+                        </p>
+                      ) : (
+                        <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1">
+                          {displayedSubmissions.map((sub) => (
+                            <div
+                              key={sub.id}
+                              className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                            >
+                              <div className="flex items-start gap-3">
+                                <span className="text-2xl">
+                                  {AVATARS.find((a) => a.id === sub.avatarId)?.emoji || '🏉'}
+                                </span>
+                                <div className="space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-black text-sm text-white">
+                                      {sub.playerName}
+                                    </span>
+                                    <span className="text-xs text-slate-400">
+                                      • {sub.poste} {sub.createdAt ? `• ${sub.createdAt}` : ''}
+                                    </span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                        sub.status === 'approved'
+                                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                          : sub.status === 'rejected'
+                                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                                          : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                      }`}
+                                    >
+                                      {sub.status === 'approved'
+                                        ? 'Photo validée'
                                         : sub.status === 'rejected'
-                                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                    }`}
-                                  >
-                                    {sub.status === 'approved'
-                                      ? 'Photo validée'
-                                      : sub.status === 'rejected'
-                                      ? 'Refusée'
-                                      : 'À valider'}
-                                  </span>
+                                        ? 'Refusée'
+                                        : 'À valider'}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs font-bold text-sky-300">
+                                    {sub.sessionTitle} (+{sub.points} PTS)
+                                  </p>
+                                  {sub.photoUrl && (
+                                    <img
+                                      src={sub.photoUrl}
+                                      alt={`Preuve ${sub.playerName}`}
+                                      className="w-28 h-20 object-cover rounded-xl border border-slate-700 mt-1.5"
+                                    />
+                                  )}
                                 </div>
-                                <p className="text-xs font-bold text-sky-300">
-                                  {sub.sessionTitle} (+{sub.points} PTS)
-                                </p>
-                                {sub.photoUrl && (
-                                  <img
-                                    src={sub.photoUrl}
-                                    alt={`Preuve ${sub.playerName}`}
-                                    className="w-28 h-20 object-cover rounded-xl border border-slate-700 mt-1.5"
-                                  />
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {sub.status !== 'approved' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateSubmissionStatus(sub.id, 'approved')}
+                                    className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition"
+                                  >
+                                    ✅ Valider la photo
+                                  </button>
+                                )}
+                                {sub.status !== 'rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateSubmissionStatus(sub.id, 'rejected')}
+                                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950 border border-slate-700 hover:border-rose-500/50 text-slate-200 hover:text-rose-200 font-bold text-xs transition"
+                                  >
+                                    Refuser
+                                  </button>
                                 )}
                               </div>
                             </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  )}
 
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateSubmissionStatus(sub.id, 'approved')}
-                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition"
-                              >
-                                ✅ Valider la photo
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateSubmissionStatus(sub.id, 'rejected')}
-                                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950 border border-slate-700 hover:border-rose-500/50 text-slate-200 hover:text-rose-200 font-bold text-xs transition"
-                              >
-                                Refuser
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-
-                  <section className="bg-[#0b1120] border border-amber-400/40 rounded-2xl p-5 space-y-4">
-                    <div>
-                      <p className="text-xs font-black uppercase tracking-wider text-amber-400">
-                        Aperçu Terrain & Édition en Direct des Séances
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        Clique sur n’importe quelle étape du petit terrain pour la charger et modifier son texte : la mise à jour est immédiate sur le parcours joueur.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                      <div className="lg:col-span-5 relative h-[340px] rounded-2xl border border-slate-700 bg-gradient-to-b from-slate-800 via-emerald-950 to-slate-900 overflow-hidden">
-                        <img
-                          src={DEFAULT_FIELD_URL}
-                          alt="Petit terrain RCA"
-                          className="absolute inset-0 w-full h-full object-cover opacity-70 pointer-events-none"
-                        />
-                        <div className="absolute inset-0 bg-slate-950/25 pointer-events-none" />
-
-                        <svg
-                          viewBox="0 0 100 100"
-                          preserveAspectRatio="none"
-                          className="absolute inset-0 w-full h-full pointer-events-none z-[5]"
-                        >
-                          <polyline
-                            points={trailPoints}
-                            fill="none"
-                            stroke="#fde047"
-                            strokeWidth="0.85"
-                            strokeDasharray="1.6 1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-
-                        {sessions.map((s) => {
-                          const isSelected = s.id === editingSession.id;
-                          return (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onClick={() => setEditingSessionId(s.id)}
-                              style={{ left: `${s.mapPos.x}%`, top: `${s.mapPos.y}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center group"
-                            >
-                              <div
-                                className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm border-2 shadow-lg transition ${
-                                  isSelected
-                                    ? 'bg-amber-400 border-white text-slate-950 scale-110'
-                                    : 'bg-slate-900/95 border-amber-400/70 text-amber-200 group-hover:scale-105'
-                                }`}
-                              >
-                                {s.kind === 'gift' ? '🎁' : s.kind === 'extra' ? '🔥' : '🏉'}
-                              </div>
-                              <span
-                                className={`mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap max-w-[95px] truncate ${
-                                  isSelected
-                                    ? 'bg-amber-400 text-slate-950'
-                                    : 'bg-slate-950/90 text-white'
-                                }`}
-                              >
-                                {s.mapLabel}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="lg:col-span-7 bg-slate-900/85 border border-slate-800 rounded-2xl p-4 space-y-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <select
-                            value={editingSession.id}
-                            onChange={(e) => setEditingSessionId(e.target.value)}
-                            className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
-                          >
-                            {sessions.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.title}
-                              </option>
-                            ))}
-                          </select>
-                          <span className="text-[11px] font-semibold text-emerald-300">
-                            ● Synchronisé en direct
+                  {/* ONGLET 2 : PROFILS CRÉÉS (HORS JOUEURS DE DÉMO) */}
+                  {coachSectionTab === 'profiles' && (
+                    <section className="bg-[#0b1120] border border-amber-400/40 rounded-2xl p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-wider text-amber-400">
+                            Suivi des inscriptions
+                          </p>
+                          <h3 className="text-base font-black text-white mt-0.5">
+                            {createdPlayers.length} profil{createdPlayers.length > 1 ? 's' : ''} créé{createdPlayers.length > 1 ? 's' : ''} par les joueurs
+                          </h3>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-xs font-bold">
+                          <span className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-amber-300">
+                            🦏 Avants : {createdPlayers.filter((p) => p.group === 'Avants').length}
+                          </span>
+                          <span className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-sky-300">
+                            🐆 Trois-Quarts : {createdPlayers.filter((p) => p.group === 'Trois-quarts').length}
                           </span>
                         </div>
+                      </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <label className="text-xs font-bold text-slate-300 space-y-1">
-                            <span>Titre de la séance</span>
-                            <input
-                              type="text"
-                              value={editingSession.title}
-                              onChange={(e) =>
-                                handleUpdateSessionField(editingSession.id, (prev) => ({
-                                  ...prev,
-                                  title: e.target.value,
-                                }))
-                              }
-                              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                            />
-                          </label>
-
-                          <label className="text-xs font-bold text-slate-300 space-y-1">
-                            <span>Sous-titre</span>
-                            <input
-                              type="text"
-                              value={editingSession.subtitle}
-                              onChange={(e) =>
-                                handleUpdateSessionField(editingSession.id, (prev) => ({
-                                  ...prev,
-                                  subtitle: e.target.value,
-                                }))
-                              }
-                              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                            />
-                          </label>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          {ROLES.map((r) => (
-                            <label key={r.id} className="text-[11px] font-bold text-slate-300 space-y-1">
-                              <span>{r.label}</span>
-                              <input
-                                type="text"
-                                value={editingSession.consigneByRole[r.id]}
-                                onChange={(e) =>
-                                  handleUpdateSessionField(editingSession.id, (prev) => ({
-                                    ...prev,
-                                    consigneByRole: {
-                                      ...prev.consigneByRole,
-                                      [r.id]: e.target.value,
-                                    },
-                                  }))
-                                }
-                                className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                              />
-                            </label>
-                          ))}
-                        </div>
-
-                        <div className="space-y-2.5">
-                          {editingSession.blocks.map((block, bIdx) => (
+                      {createdPlayers.length === 0 ? (
+                        <p className="text-xs text-slate-400 py-3">
+                          Aucun joueur n&apos;a encore créé son profil.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {createdPlayers.map((p) => (
                             <div
-                              key={bIdx}
-                              className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 space-y-1.5"
+                              key={p.id}
+                              className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col justify-between gap-3"
                             >
-                              <p className="text-[11px] font-black uppercase text-amber-400">
-                                {block.heading}
-                              </p>
-                              <textarea
-                                rows={Math.max(2, block.lines.length)}
-                                value={block.lines.join('\n')}
-                                onChange={(e) => {
-                                  const nextLines = e.target.value.split('\n');
-                                  handleUpdateSessionField(editingSession.id, (prev) => ({
-                                    ...prev,
-                                    blocks: prev.blocks.map((item, idx) =>
-                                      idx === bIdx ? { ...item, lines: nextLines } : item
-                                    ),
-                                  }));
-                                }}
-                                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 leading-relaxed"
-                              />
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="text-2xl shrink-0">
+                                    {AVATARS.find((a) => a.id === p.avatarId)?.emoji || '🏉'}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-black text-white truncate">{p.name}</p>
+                                    <p className="text-[11px] text-slate-400 truncate">
+                                      {p.poste} ({p.group})
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-xs font-black text-amber-300 shrink-0">
+                                  {p.points} PTS
+                                </span>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+                                <span>
+                                  {p.completedIds.length} séance(s) • Série {p.streakCount}/3
+                                </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyPlayerLink(p)}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition"
+                                  >
+                                    🔗 Lien
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePlayer(p)}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-600 border border-rose-500/40 text-rose-200 hover:text-white font-bold transition"
+                                  >
+                                    🗑️ Supprimer
+                                  </button>
+                                </div>
+                              </div>
                             </div>
                           ))}
                         </div>
-                      </div>
-                    </div>
-                  </section>
+                      )}
+                    </section>
+                  )}
+
+                  {/* ONGLET 3 : CADEAUX & ÉDITION DES SÉANCES */}
+                  {coachSectionTab === 'sessions' && (
+                    <>
+                      <section className="bg-[#0b1120] border border-amber-400/45 rounded-2xl p-5 space-y-3">
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-wider text-amber-400">
+                            Contrôle des Cadeaux (Ouverts uniquement par la Prépa)
+                          </p>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            Les cadeaux restent bloqués par défaut tant que tu ne cliques pas ici pour les ouvrir.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleGiftUnlock('c1-noel')}
+                            className={`px-4 py-2.5 rounded-xl text-xs font-black border transition ${
+                              giftsUnlocked['c1-noel']
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300'
+                            }`}
+                          >
+                            {giftsUnlocked['c1-noel']
+                              ? '✅ Cadeau Noël Ouvert (Cliquer pour bloquer)'
+                              : '🎁 Ouvrir Cadeau Noël'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleGiftUnlock('c2-nouvel-an')}
+                            className={`px-4 py-2.5 rounded-xl text-xs font-black border transition ${
+                              giftsUnlocked['c2-nouvel-an']
+                                ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                                : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300'
+                            }`}
+                          >
+                            {giftsUnlocked['c2-nouvel-an']
+                              ? '✅ Cadeau Nouvel An Ouvert (Cliquer pour bloquer)'
+                              : '🥂 Ouvrir Cadeau Nouvel An'}
+                          </button>
+                        </div>
+                      </section>
+
+                      <section className="bg-[#0b1120] border border-amber-400/40 rounded-2xl p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-black uppercase tracking-wider text-amber-400">
+                              Aperçu Terrain & Édition en Direct des Séances
+                            </p>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              Modifie le texte d&apos;une séance ou d&apos;un cadeau puis clique sur <strong>Actualiser</strong> pour pousser la mise à jour vers l&apos;écran joueur.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={syncingSessions}
+                            onClick={() => handlePublishSessionUpdate(editingSession)}
+                            className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-black text-xs transition shadow"
+                          >
+                            {syncingSessions ? 'Actualisation...' : '🔄 Actualiser'}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                          <div className="lg:col-span-5 relative h-[340px] rounded-2xl border border-slate-700 bg-gradient-to-b from-slate-800 via-emerald-950 to-slate-900 overflow-hidden">
+                            <img
+                              src={DEFAULT_FIELD_URL}
+                              alt="Petit terrain RCA"
+                              className="absolute inset-0 w-full h-full object-cover opacity-70 pointer-events-none"
+                            />
+                            <div className="absolute inset-0 bg-slate-950/25 pointer-events-none" />
+                            <svg
+                              viewBox="0 0 100 100"
+                              preserveAspectRatio="none"
+                              className="absolute inset-0 w-full h-full pointer-events-none z-[5]"
+                            >
+                              <polyline
+                                points={trailPoints}
+                                fill="none"
+                                stroke="#fde047"
+                                strokeWidth="0.85"
+                                strokeDasharray="1.6 1.6"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            {sessions.map((s) => {
+                              const isSelected = s.id === editingSession.id;
+                              return (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onClick={() => setEditingSessionId(s.id)}
+                                  style={{ left: `${s.mapPos.x}%`, top: `${s.mapPos.y}%` }}
+                                  className="absolute -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center group"
+                                >
+                                  <div
+                                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm border-2 transition ${
+                                      isSelected
+                                        ? 'bg-amber-400 border-white text-slate-950 scale-110 shadow-lg'
+                                        : 'bg-slate-900/90 border-slate-600 text-slate-200'
+                                    }`}
+                                  >
+                                    {s.kind === 'gift' ? '🎁' : s.kind === 'extra' ? '🔥' : '🏉'}
+                                  </div>
+                                  <span
+                                    className={`mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold max-w-[95px] truncate ${
+                                      isSelected
+                                        ? 'bg-amber-400 text-slate-950'
+                                        : 'bg-slate-950/85 text-slate-200'
+                                    }`}
+                                  >
+                                    {s.mapLabel}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-black text-amber-300">
+                                Édition : {editingSession.title}
+                              </span>
+                              <select
+                                value={editingSession.id}
+                                onChange={(e) => setEditingSessionId(e.target.value)}
+                                className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
+                              >
+                                {sessions.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.mapLabel}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <label className="text-[11px] font-bold text-slate-300 space-y-1">
+                                <span>Titre</span>
+                                <input
+                                  type="text"
+                                  value={editingSession.title}
+                                  onChange={(e) =>
+                                    handleUpdateSessionField(editingSession.id, (prev) => ({
+                                      ...prev,
+                                      title: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                />
+                              </label>
+                              <label className="text-[11px] font-bold text-slate-300 space-y-1">
+                                <span>Sous-titre</span>
+                                <input
+                                  type="text"
+                                  value={editingSession.subtitle}
+                                  onChange={(e) =>
+                                    handleUpdateSessionField(editingSession.id, (prev) => ({
+                                      ...prev,
+                                      subtitle: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                                />
+                              </label>
+                            </div>
+
+                            {editingSession.blocks.map((block, bIdx) => (
+                              <div key={bIdx} className="space-y-1.5 pt-1">
+                                <input
+                                  type="text"
+                                  value={block.heading}
+                                  onChange={(e) =>
+                                    handleUpdateSessionField(editingSession.id, (prev) => ({
+                                      ...prev,
+                                      blocks: prev.blocks.map((b, idx) =>
+                                        idx === bIdx ? { ...b, heading: e.target.value } : b
+                                      ),
+                                    }))
+                                  }
+                                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-black text-amber-300"
+                                />
+                                <textarea
+                                  rows={3}
+                                  value={block.lines.join('\n')}
+                                  onChange={(e) => {
+                                    const updatedLines = e.target.value.split('\n');
+                                    handleUpdateSessionField(editingSession.id, (prev) => ({
+                                      ...prev,
+                                      consigneByRole:
+                                        prev.kind === 'gift' && bIdx === 0
+                                          ? {
+                                              '5D': updatedLines.join(' '),
+                                              '3L': updatedLines.join(' '),
+                                              '34': updatedLines.join(' '),
+                                            }
+                                          : prev.consigneByRole,
+                                      blocks: prev.blocks.map((b, idx) =>
+                                        idx === bIdx
+                                          ? { ...b, lines: updatedLines }
+                                          : b
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 leading-relaxed"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </section>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -1981,345 +2850,355 @@ export default function App() {
         </main>
       </div>
 
-      {/* MODALE CONNEXION / INSCRIPTION JOUEUR PAR LIEN */}
-      {joinModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#050914]/90 backdrop-blur-sm p-4 flex items-center justify-center">
-          <form
-            onSubmit={handleJoinSubmit}
-            className="w-full max-w-md rounded-2xl border border-amber-400/60 bg-[#0b1120] p-6 space-y-4 shadow-2xl"
+      {/* MODALE SÉANCE / CADEAU */}
+      {activeOpenSession && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => {
+            setTimerRunning(false);
+            setOpenSessionId(null);
+          }}
+        >
+          <div
+            className="bg-[#0b1120] border border-slate-700 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
-                  PROFIL JOUEUR
-                </span>
-                <h2 className="text-lg font-black text-white mt-1.5">
-                  Rejoindre le Challenge Noël
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Inscris ton prénom, ton nom, ton poste et ton avatar pour démarrer ton parcours.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setJoinModalOpen(false)}
-                aria-label="Fermer"
-                className="w-8 h-8 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-sm font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="text-xs font-bold text-slate-200 space-y-1">
-                <span>Prénom</span>
-                <input
-                  type="text"
-                  required
-                  value={joinFirstName}
-                  onChange={(e) => setJoinFirstName(e.target.value)}
-                  placeholder="Ex: Jules"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                />
-              </label>
-
-              <label className="text-xs font-bold text-slate-200 space-y-1">
-                <span>Nom</span>
-                <input
-                  type="text"
-                  required
-                  value={joinLastName}
-                  onChange={(e) => setJoinLastName(e.target.value)}
-                  placeholder="Ex: Martin"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                />
-              </label>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-xs font-bold text-slate-200 block">Poste</span>
-              <div className="grid grid-cols-3 gap-2">
-                {ROLES.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setJoinRoleId(r.id)}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
-                      joinRoleId === r.id
-                        ? 'bg-amber-400 text-slate-950 border-amber-300'
-                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:bg-slate-900'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-xs font-bold text-slate-200 block">Choisir l&apos;avatar</span>
-              <div className="grid grid-cols-5 gap-1.5">
-                {AVATARS.map((av) => (
-                  <button
-                    key={av.id}
-                    type="button"
-                    onClick={() => setJoinAvatarId(av.id)}
-                    className={`py-2 rounded-xl text-base border transition flex flex-col items-center ${
-                      joinAvatarId === av.id
-                        ? 'bg-amber-400/20 border-amber-400'
-                        : 'bg-slate-950 border-slate-800 opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <span>{av.emoji}</span>
-                    <span className="text-[9px] font-bold text-slate-300 mt-0.5">{av.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition"
-            >
-              Valider mon profil & charger ma progression
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* MODALE SÉANCE EXTRA */}
-      {extraModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#050914]/90 backdrop-blur-sm p-4 flex items-center justify-center">
-          <form
-            onSubmit={handleSubmitExtra}
-            className="w-full max-w-md rounded-2xl border border-amber-400/60 bg-[#0b1120] p-6 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
-                  +20 PTS
-                </span>
-                <h2 className="text-lg font-black text-white mt-1.5">
-                  Valider une Séance Extra
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Insère une photo de ta séance extra pour l’envoyer à la validation du staff.
-                </p>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-xs font-bold">
+                    {activeOpenSession.badgeDate}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-xs font-bold">
+                    {activeOpenSession.pointsLabel}
+                  </span>
+                  <span className="text-xs text-slate-400">{activeOpenSession.deadlineText}</span>
+                </div>
+                <h2 className="text-xl font-black text-white">{activeOpenSession.title}</h2>
+                <p className="text-xs text-slate-400">{activeOpenSession.subtitle}</p>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  setExtraModalOpen(false);
-                  setExtraPhotoUrl(null);
+                  setTimerRunning(false);
+                  setOpenSessionId(null);
                 }}
-                aria-label="Fermer"
-                className="w-8 h-8 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-sm font-bold"
+                className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300"
               >
-                ✕
+                ✖
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
-              <label className="text-xs font-bold text-slate-200 cursor-pointer block">
-                📷 Photo obligatoire de la séance extra :
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleExtraPhotoUpload}
-                  className="block mt-1.5 text-[11px] text-slate-400"
-                />
-              </label>
-
-              {extraPhotoUrl && (
-                <img
-                  src={extraPhotoUrl}
-                  alt="Aperçu séance extra"
-                  className="w-full h-40 object-cover rounded-xl border border-amber-400/50"
-                />
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={!extraPhotoUrl}
-              className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-extrabold transition"
-            >
-              Envoyer la photo pour validation (+20 PTS)
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* MODALE SÉANCE / CADEAU PLEIN ÉCRAN */}
-      {openSession && (
-        <div className="fixed inset-0 z-50 bg-[#050914]/95 backdrop-blur-sm overflow-y-auto p-4 sm:p-8 flex justify-center">
-          <div className="w-full max-w-4xl my-auto space-y-5 relative">
-            <button
-              type="button"
-              onClick={() => {
-                setTimerRunning(false);
-                setOpenSessionId(null);
-              }}
-              aria-label="Fermer"
-              className="fixed top-5 right-5 w-11 h-11 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center text-lg font-bold shadow-lg"
-            >
-              ✕
-            </button>
-
-            <div className="space-y-2 pt-2">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="px-3.5 py-1 rounded-full bg-blue-600 text-white text-xs font-extrabold">
-                  {openSession.badgeDate}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
-                  {openSession.pointsLabel}
-                </span>
-                <span className="text-xs font-semibold text-rose-300">
-                  🗓️ {openSession.deadlineText}
-                </span>
-              </div>
-
-              <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
-                {openSession.title}
-              </h2>
-              <p className="text-sm text-slate-400">{openSession.subtitle}</p>
-            </div>
-
-            {openSession.kind === 'gift' ? (
-              <div className="rounded-2xl border border-amber-400/70 bg-[#0b1326] px-6 py-8 text-center space-y-3">
-                <div className="text-6xl">🎁</div>
-                <p className="text-base sm:text-xl font-black text-white max-w-2xl mx-auto leading-relaxed">
-                  {openSession.id === 'c1-noel'
-                    ? 'J’espère que vous profitez bien avec votre famille. Prenez-vous en photo et insérez dedans.'
-                    : 'Prenez-vous en photo pour le Nouvel An et insérez dedans.'}
-                </p>
+            {activeOpenSession.kind === 'gift' ? (
+              <div className="bg-amber-500/15 border border-amber-400/50 rounded-2xl p-5 space-y-2">
+                {giftDisplayLines.map((line, i) => (
+                  <p key={i} className="text-sm sm:text-base font-bold text-amber-100 leading-relaxed">
+                    {line}
+                  </p>
+                ))}
               </div>
             ) : (
               <>
-                {openSession.category === 'course' && (
-                  <div className="rounded-2xl border border-amber-400/70 bg-[#0b1326] px-5 py-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
-                        CHOISIS TON POSTE POUR VOIR LA DISTANCE
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {ROLES.map((r) => (
-                          <button
-                            key={r.id}
-                            type="button"
-                            onClick={() => handleRoleSelect(r.id)}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                              selectedRole === r.id
-                                ? 'bg-amber-400 text-slate-950'
-                                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-700'
-                            }`}
-                          >
-                            {r.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-                      <div>
-                        <p className="text-[11px] font-black uppercase tracking-wider text-sky-300">
-                          {currentRoleObj.label.toUpperCase()}
-                        </p>
-                        <p className="text-lg sm:text-xl font-black text-white mt-0.5">
-                          {openSession.consigneByRole[selectedRole]}
-                        </p>
-                      </div>
-                      <span className="text-xs sm:text-sm font-semibold italic text-amber-300">
-                        {openSession.consigneRightHint}
-                      </span>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Mon Poste ({currentRoleObj.group})
+                    </span>
+                    <div className="flex gap-1.5">
+                      {ROLES.map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => handleRoleSelect(r.id)}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold border transition ${
+                            selectedRole === r.id
+                              ? 'bg-blue-600 border-blue-400 text-white'
+                              : 'bg-slate-950 border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {r.short}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                )}
-
-                <div className="space-y-4">
-                  {openSession.blocks.map((block, bIdx) => (
+                  <div className="bg-blue-950/40 border border-blue-500/30 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[10px] font-extrabold uppercase text-blue-300">
+                        {activeOpenSession.consigneLabel}
+                      </p>
+                      <p className="text-base font-black text-white">
+                        {activeOpenSession.consigneByRole[selectedRole]}
+                      </p>
+                    </div>
+                    <span className="text-xs text-slate-400 font-semibold">
+                      {activeOpenSession.consigneRightHint}
+                    </span>
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  {activeOpenSession.blocks.map((block, i) => (
                     <div
-                      key={bIdx}
-                      className="rounded-2xl border border-slate-800 bg-[#0a1020] px-5 py-4 text-center space-y-1.5"
+                      key={i}
+                      className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-1.5"
                     >
-                      <p className="text-xs font-black uppercase tracking-wider text-amber-400">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
                         {block.heading}
                       </p>
-                      {block.lines.map((line, lIdx) => (
-                        <p key={lIdx} className="text-sm sm:text-base text-slate-200 leading-relaxed">
-                          {line}
-                        </p>
-                      ))}
+                      <ul className="space-y-1 text-xs sm:text-sm text-slate-200">
+                        {block.lines.map((line, idx) => (
+                          <li key={idx}>{line}</li>
+                        ))}
+                      </ul>
                     </div>
                   ))}
                 </div>
-
-                <div className="rounded-2xl border border-blue-800/60 bg-[#081229] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <span className="text-2xl text-amber-400">⏱️</span>
-                    <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-blue-300">
-                        CHRONO {chronoMode === 'course' ? 'COURSE' : 'SÉANCE'}
-                      </p>
-                      <p className="text-3xl font-black tracking-wider text-white font-mono">
-                        {formatChrono(secondsLeft)}
-                      </p>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                      ⏱️ Chronomètre Séance
+                    </span>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChronoMode('seance');
+                          setTimerRunning(false);
+                          setSecondsLeft(activeOpenSession.defaultSeconds || 40 * 60);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                          chronoMode === 'seance'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        Séance
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChronoMode('course');
+                          setTimerRunning(false);
+                          setSecondsLeft(45 * 60);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                          chronoMode === 'course'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        Course
+                      </button>
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setChronoMode((m) => (m === 'seance' ? 'course' : 'seance'));
-                        setTimerRunning(false);
-                        setSecondsLeft(chronoMode === 'seance' ? 25 * 60 : openSession.defaultSeconds);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition"
-                    >
-                      Chrono Course
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTimerRunning((r) => !r)}
-                      className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition"
-                    >
-                      {timerRunning ? '❚❚ Pause' : '▶ Start'}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950 rounded-xl p-3 border border-slate-800">
+                    <span className="font-mono text-2xl font-black text-white">
+                      {formatChrono(secondsLeft)}
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTimerRunning((v) => !v)}
+                        className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs"
+                      >
+                        {timerRunning ? '⏸ Pause' : '▶ Démarrer'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setSecondsLeft(
+                            chronoMode === 'course'
+                              ? 45 * 60
+                              : activeOpenSession.defaultSeconds || 40 * 60
+                          );
+                        }}
+                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs"
+                      >
+                        ↺ Reset
+                      </button>
+                    </div>
                   </div>
                 </div>
               </>
             )}
 
-            <div className="rounded-2xl border border-slate-800 bg-[#0a1020] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <label className="text-xs font-bold text-slate-200 cursor-pointer">
-                📷 {openSession.kind === 'gift' ? 'Insérer votre photo :' : 'Joindre une photo de séance / GPS (optionnel) :'}
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <label className="block text-xs font-bold text-slate-300">
+                📷 Photo preuve (obligatoire pour envoyer au prépa) :
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleProofUpload}
-                  className="block mt-1 text-[11px] text-slate-400"
+                  className="block w-full mt-1.5 text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-white file:font-semibold"
                 />
               </label>
               {proofPhotoUrl && (
                 <img
                   src={proofPhotoUrl}
                   alt="Aperçu preuve"
-                  className="w-16 h-12 object-cover rounded-lg border border-amber-400/50"
+                  className="w-28 h-20 object-cover rounded-xl border border-amber-400/50"
                 />
               )}
+              {getSubmissionStateForSession(activeOpenSession.id) === 'pending' && (
+                <p className="text-xs font-bold text-amber-300">
+                  ⏳ Ta photo est déjà envoyée et en attente de validation par le préparateur physique.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => handleValidateSession(activeOpenSession)}
+                disabled={!proofPhotoUrl}
+                className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-950 font-black text-sm transition"
+              >
+                ✅ Envoyer ma photo au prépa ({activeOpenSession.pointsLabel})
+              </button>
             </div>
-
-            <button
-              type="button"
-              onClick={() => handleValidateSession(openSession)}
-              className="w-full py-3.5 px-5 rounded-2xl border border-amber-300 bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold text-center transition"
-            >
-              {currentPlayer.completedIds.includes(openSession.id)
-                ? '✅ Séance déjà validée • Renvoyer / Joindre une photo'
-                : `Valider la séance (+${openSession.points} PTS)`}
-            </button>
           </div>
+        </div>
+      )}
+
+      {/* MODALE ACTIVITÉ SUPPLÉMENTAIRE */}
+      {extraModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setExtraModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSubmitExtra}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#0b1120] border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black text-white">
+                + Activité physique supplémentaire
+              </h2>
+              <button
+                type="button"
+                onClick={() => setExtraModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 text-xs"
+              >
+                ✖
+              </button>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Insère une photo de ton activité physique supplémentaire pour gagner{' '}
+              <span className="text-amber-400 font-black">+30 PTS</span> après validation du prépa.
+            </p>
+            <label className="block text-xs font-bold text-slate-300">
+              📷 Photo de l&apos;activité physique (obligatoire) :
+              <input
+                type="file"
+                accept="image/*"
+                required
+                onChange={handleExtraPhotoUpload}
+                className="block w-full mt-2 text-xs text-slate-400 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:bg-amber-400 file:text-slate-950 file:font-extrabold"
+              />
+            </label>
+            {extraPhotoUrl && (
+              <img
+                src={extraPhotoUrl}
+                alt="Aperçu activité physique"
+                className="w-full h-40 object-cover rounded-2xl border border-amber-400/50"
+              />
+            )}
+            <button
+              type="submit"
+              disabled={!extraPhotoUrl}
+              className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-950 font-black text-sm transition"
+            >
+              ✅ Envoyer la photo (+30 PTS)
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* MODALE CRÉATION / CONNEXION PROFIL JOUEUR */}
+      {joinModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setJoinModalOpen(false)}
+        >
+          <form
+            onSubmit={handleJoinSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#0b1120] border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black text-white">🔗 Mon profil joueur</h2>
+              <button
+                type="button"
+                onClick={() => setJoinModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 text-xs"
+              >
+                ✖
+              </button>
+            </div>
+            <p className="text-xs text-slate-400">
+              Crée ton profil (ou saisis ton prénom et nom existants pour retrouver ta progression).
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                value={joinFirstName}
+                onChange={(e) => setJoinFirstName(e.target.value)}
+                placeholder="Prénom"
+                className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"
+              />
+              <input
+                type="text"
+                required
+                value={joinLastName}
+                onChange={(e) => setJoinLastName(e.target.value)}
+                placeholder="Nom"
+                className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-slate-300">Poste :</p>
+              <div className="grid grid-cols-3 gap-2">
+                {ROLES.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setJoinRoleId(r.id)}
+                    className={`py-2 px-2 rounded-xl text-xs font-extrabold border transition ${
+                      joinRoleId === r.id
+                        ? 'bg-blue-600 border-blue-400 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {r.short}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-slate-300">Avatar :</p>
+              <div className="grid grid-cols-5 gap-2">
+                {AVATARS.map((av) => (
+                  <button
+                    key={av.id}
+                    type="button"
+                    onClick={() => setJoinAvatarId(av.id)}
+                    className={`py-2 rounded-xl text-xl border transition ${
+                      joinAvatarId === av.id
+                        ? 'bg-amber-400/20 border-amber-400'
+                        : 'bg-slate-900 border-slate-800'
+                    }`}
+                  >
+                    {av.emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm transition"
+            >
+              Valider et sauvegarder mon espace
+            </button>
+          </form>
         </div>
       )}
     </div>
