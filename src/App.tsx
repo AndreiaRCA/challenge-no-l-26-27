@@ -77,6 +77,7 @@ interface GiftUnlockState {
 
 const STORAGE_KEY = 'rca_xv_noel_1900_v31';
 const MY_PROFILE_ID_KEY = 'rca_xv_noel_my_profile_id_v1';
+const ONBOARDING_DONE_KEY = 'rca_xv_noel_onboarding_done_v1';
 const LIKED_POSTS_KEY = 'rca_xv_noel_liked_posts_v1';
 const COACH_CODE = '0719*';
 const DEFAULT_LOGO_URL = encodeURI('/logo noel.png');
@@ -926,6 +927,17 @@ export default function App() {
   const [editingSessionId, setEditingSessionId] = useState<string>(INITIAL_SESSIONS[0].id);
   const [giftsUnlocked, setGiftsUnlocked] = useState<GiftUnlockState>(DEFAULT_GIFTS_UNLOCKED);
   const [players, setPlayers] = useState<Player[]>(INITIAL_PLAYERS);
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(() => {
+    try {
+      const urlPlayer = new URLSearchParams(window.location.search).get('player');
+      if (urlPlayer) return true;
+      if (localStorage.getItem(ONBOARDING_DONE_KEY) === 'true') return true;
+      if (localStorage.getItem(MY_PROFILE_ID_KEY)) return true;
+    } catch {
+      // Ignore
+    }
+    return false;
+  });
   const [activePlayerId, setActivePlayerId] = useState<string>(() => {
     try {
       const urlPlayer = new URLSearchParams(window.location.search).get('player');
@@ -947,7 +959,7 @@ export default function App() {
   const [proofPhotoUrl, setProofPhotoUrl] = useState<string | null>(null);
   const [extraModalOpen, setExtraModalOpen] = useState<boolean>(false);
   const [extraPhotoUrl, setExtraPhotoUrl] = useState<string | null>(null);
-  const [joinModalOpen, setJoinModalOpen] = useState<boolean>(false);
+  const [joinModalOpen, setJoinModalOpen] = useState<boolean>(() => !hasCompletedOnboarding);
   const [joinFirstName, setJoinFirstName] = useState<string>('');
   const [joinLastName, setJoinLastName] = useState<string>('');
   const [joinRoleId, setJoinRoleId] = useState<RoleId>('3L');
@@ -991,8 +1003,10 @@ export default function App() {
 
   const lockMyPlayerProfile = (playerId: string) => {
     setActivePlayerId(playerId);
+    setHasCompletedOnboarding(true);
     try {
       localStorage.setItem(MY_PROFILE_ID_KEY, playerId);
+      localStorage.setItem(ONBOARDING_DONE_KEY, 'true');
       const url = new URL(window.location.href);
       url.searchParams.set('player', playerId);
       window.history.replaceState({}, '', url.toString());
@@ -1007,10 +1021,14 @@ export default function App() {
     nextPlayers: Player[],
     myProfileId: string,
     nextSubmissions: Submission[],
-    nextWallPosts: SessionWallPost[]
+    nextWallPosts: SessionWallPost[],
+    onboardingDone = hasCompletedOnboarding
   ) => {
     try {
-      localStorage.setItem(MY_PROFILE_ID_KEY, myProfileId);
+      if (onboardingDone) {
+        localStorage.setItem(MY_PROFILE_ID_KEY, myProfileId);
+        localStorage.setItem(ONBOARDING_DONE_KEY, 'true');
+      }
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
@@ -1018,6 +1036,7 @@ export default function App() {
           giftsUnlocked: nextGifts,
           players: nextPlayers,
           myProfileId,
+          onboardingDone,
           submissions: nextSubmissions,
           wallPosts: nextWallPosts,
         })
@@ -1056,7 +1075,8 @@ export default function App() {
         players,
         activePlayerId,
         submissions,
-        wallPosts
+        wallPosts,
+        hasCompletedOnboarding
       );
       return orderedSessions;
     } catch {
@@ -1080,18 +1100,20 @@ export default function App() {
         const urlParams = new URLSearchParams(window.location.search);
         const queryPlayer = urlParams.get('player');
         const savedProfileId = localStorage.getItem(MY_PROFILE_ID_KEY);
+        const savedOnboarding = localStorage.getItem(ONBOARDING_DONE_KEY) === 'true';
+
         if (queryPlayer) {
           lockedProfileId = queryPlayer;
           hasExplicitUserProfile = true;
-        } else if (savedProfileId) {
-          lockedProfileId = savedProfileId;
+        } else if (savedProfileId || savedOnboarding) {
+          if (savedProfileId) lockedProfileId = savedProfileId;
           hasExplicitUserProfile = true;
         }
 
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (!hasExplicitUserProfile && parsed.myProfileId) {
+          if (!hasExplicitUserProfile && parsed.onboardingDone && parsed.myProfileId) {
             lockedProfileId = parsed.myProfileId;
             hasExplicitUserProfile = true;
           }
@@ -1109,12 +1131,15 @@ export default function App() {
           if (Array.isArray(parsed.players) && parsed.players.length > 0) {
             loadedPlayers = mergePlayersList(INITIAL_PLAYERS, parsed.players);
             setPlayers(loadedPlayers);
-            const foundLocal = loadedPlayers.find(
-              (p: Player) => p.id === lockedProfileId
-            );
-            if (foundLocal) {
-              lockMyPlayerProfile(foundLocal.id);
-              setSelectedRole(foundLocal.roleId || '3L');
+            if (hasExplicitUserProfile) {
+              const foundLocal = loadedPlayers.find(
+                (p: Player) => p.id === lockedProfileId
+              );
+              if (foundLocal) {
+                lockMyPlayerProfile(foundLocal.id);
+                setSelectedRole(foundLocal.roleId || '3L');
+                setJoinModalOpen(false);
+              }
             }
           }
           if (Array.isArray(parsed.submissions)) {
@@ -1182,14 +1207,13 @@ export default function App() {
             loadedPlayers = merged;
             setPlayers(merged);
 
-            const matched = merged.find((p) => p.id === lockedProfileId);
-            if (matched) {
-              lockMyPlayerProfile(matched.id);
-              setSelectedRole(matched.roleId || '3L');
-            } else if (merged[0]) {
-              setActivePlayerId(merged[0].id);
-              setSelectedRole(merged[0].roleId || '3L');
-              lockedProfileId = merged[0].id;
+            if (hasExplicitUserProfile) {
+              const matched = merged.find((p) => p.id === lockedProfileId);
+              if (matched) {
+                lockMyPlayerProfile(matched.id);
+                setSelectedRole(matched.roleId || '3L');
+                setJoinModalOpen(false);
+              }
             }
           } else {
             const toSeed = mergePlayersList(INITIAL_PLAYERS, loadedPlayers);
@@ -1227,7 +1251,8 @@ export default function App() {
             loadedPlayers,
             lockedProfileId,
             loadedSubs,
-            loadedWall
+            loadedWall,
+            hasExplicitUserProfile
           );
         }
       } catch {
@@ -1300,9 +1325,19 @@ export default function App() {
       players,
       activePlayerId,
       submissions,
-      wallPosts
+      wallPosts,
+      hasCompletedOnboarding
     );
-  }, [hydrated, sessions, giftsUnlocked, players, activePlayerId, submissions, wallPosts]);
+  }, [
+    hydrated,
+    sessions,
+    giftsUnlocked,
+    players,
+    activePlayerId,
+    submissions,
+    wallPosts,
+    hasCompletedOnboarding,
+  ]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -1403,7 +1438,8 @@ export default function App() {
       players,
       activePlayerId,
       submissions,
-      wallPosts
+      wallPosts,
+      hasCompletedOnboarding
     );
     const label = giftId === 'c1-noel' ? 'Cadeau de Noël' : 'Cadeau Nouvel An';
     setToast(
@@ -1438,7 +1474,8 @@ export default function App() {
       nextPlayers,
       currentPlayer.id,
       submissions,
-      wallPosts
+      wallPosts,
+      hasCompletedOnboarding
     );
     await supabase.from('players').upsert(playerToRow(updatedPlayer));
   };
@@ -1475,7 +1512,8 @@ export default function App() {
         players,
         existingPlayer.id,
         submissions,
-        wallPosts
+        wallPosts,
+        true
       );
       setToast(`Bon retour ${existingPlayer.name} ! Ta progression est chargée.`);
       return;
@@ -1507,7 +1545,8 @@ export default function App() {
       nextPlayers,
       newPlayer.id,
       submissions,
-      wallPosts
+      wallPosts,
+      true
     );
     setToast(`Bienvenue ${displayName} (${roleObj.label}) ! Ton profil est sauvegardé.`);
     await supabase.from('players').upsert(playerToRow(newPlayer));
@@ -1553,7 +1592,8 @@ export default function App() {
       nextPlayers,
       nextActiveId,
       nextSubmissions,
-      nextWallPosts
+      nextWallPosts,
+      hasCompletedOnboarding
     );
 
     setToast(`Profil de ${player.name} supprimé.`);
@@ -1813,7 +1853,8 @@ export default function App() {
       players,
       activePlayerId,
       submissions,
-      wallPosts
+      wallPosts,
+      hasCompletedOnboarding
     );
     await supabase.from('sessions').upsert({
       id: sessionId,
@@ -1835,7 +1876,8 @@ export default function App() {
         players,
         activePlayerId,
         submissions,
-        wallPosts
+        wallPosts,
+        hasCompletedOnboarding
       );
 
       const { error } = await supabase.from('sessions').upsert({
@@ -1945,17 +1987,23 @@ export default function App() {
           </nav>
         </div>
         <div className="mt-6 pt-4 border-t border-slate-800/80 space-y-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-lg">
-              {currentAvatar.emoji}
+          {hasCompletedOnboarding ? (
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-lg">
+                {currentAvatar.emoji}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-white truncate">{currentPlayer.name}</p>
+                <p className="text-[11px] text-slate-400 truncate">
+                  {currentPlayer.poste} • Série {currentPlayer.streakCount}/3
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-white truncate">{currentPlayer.name}</p>
-              <p className="text-[11px] text-slate-400 truncate">
-                {currentPlayer.poste} • Série {currentPlayer.streakCount}/3
-              </p>
+          ) : (
+            <div className="px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/30 text-[11px] text-amber-200 font-semibold">
+              Profil non configuré — crée ou retrouve ton profil pour démarrer.
             </div>
-          </div>
+          )}
           <button
             type="button"
             onClick={handleOpenJoinModal}
@@ -1993,7 +2041,7 @@ export default function App() {
               + Activité physique supplémentaire <span className="text-amber-400">+30 PTS</span>
             </button>
             <div className="px-3 py-1.5 rounded-full bg-slate-800/90 border border-amber-400/30 text-xs font-black text-amber-400">
-              🪙 {currentPlayer.points} PTS
+              🪙 {hasCompletedOnboarding ? currentPlayer.points : 0} PTS
             </div>
           </div>
         </header>
@@ -3116,7 +3164,9 @@ export default function App() {
       {joinModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setJoinModalOpen(false)}
+          onClick={() => {
+            if (hasCompletedOnboarding) setJoinModalOpen(false);
+          }}
         >
           <form
             onSubmit={handleJoinSubmit}
@@ -3124,17 +3174,21 @@ export default function App() {
             className="bg-[#0b1120] border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-black text-white">🔗 Mon profil joueur</h2>
-              <button
-                type="button"
-                onClick={() => setJoinModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 text-xs"
-              >
-                ✖
-              </button>
+              <h2 className="text-lg font-black text-white">🔗 Créer ou retrouver mon profil</h2>
+              {hasCompletedOnboarding && (
+                <button
+                  type="button"
+                  onClick={() => setJoinModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 text-xs"
+                >
+                  ✖
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-400">
-              Crée ton profil (ou saisis ton prénom et nom existants pour retrouver ta progression).
+              {hasCompletedOnboarding
+                ? 'Tu peux retrouver un autre profil existant ou en créer un nouveau.'
+                : 'Renseigne ton prénom, ton nom, ton poste et ton avatar pour démarrer. Tu n’auras plus à le refaire ensuite.'}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
