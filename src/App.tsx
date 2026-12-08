@@ -84,7 +84,7 @@ interface GiftUnlockState {
   'c2-nouvel-an': boolean;
 }
 
-const STORAGE_KEY = 'rca_xv_noel_1900_v32';
+const STORAGE_KEY = 'rca_xv_noel_1900_v33';
 const MY_PROFILE_ID_KEY = 'rca_xv_noel_my_profile_id_v1';
 const ONBOARDING_DONE_KEY = 'rca_xv_noel_onboarding_done_v1';
 const LIKED_POSTS_KEY = 'rca_xv_noel_liked_posts_v1';
@@ -765,6 +765,27 @@ const INITIAL_PLAYERS: Player[] = [
 const INITIAL_SUBMISSIONS: Submission[] = [];
 const INITIAL_WALL_POSTS: SessionWallPost[] = [];
 
+function normalizeSessionWithProgram(item: any): SessionItem {
+  const base = INITIAL_SESSIONS.find((s) => s.id === item?.id);
+  if (!base) return item;
+  return {
+    ...base,
+    ...item,
+    badgeDate: base.badgeDate,
+    points: base.points,
+    pointsLabel: base.pointsLabel,
+    mapLabel: base.mapLabel,
+    mapSubLabel: base.mapSubLabel,
+    mapPos: base.mapPos,
+    kind: base.kind,
+    category: base.category,
+    alwaysUnlocked: base.alwaysUnlocked,
+    blocksByEquipment: item.blocksByEquipment || base.blocksByEquipment,
+    subtitleByEquipment: item.subtitleByEquipment || base.subtitleByEquipment,
+    consigneByEquipment: item.consigneByEquipment || base.consigneByEquipment,
+  };
+}
+
 function inferSessionIdFromTitle(
   sessionTitle: string,
   allSessions: SessionItem[]
@@ -1081,6 +1102,7 @@ export default function App() {
   >('validations');
   const [selectedRole, setSelectedRole] = useState<RoleId>('3L');
   const [equipmentMode, setEquipmentMode] = useState<EquipmentMode>('avec');
+  const [coachEditEquipment, setCoachEditEquipment] = useState<EquipmentMode>('avec');
   const [sessions, setSessions] = useState<SessionItem[]>(INITIAL_SESSIONS);
   const [editingSessionId, setEditingSessionId] = useState<string>(INITIAL_SESSIONS[0].id);
   const [giftsUnlocked, setGiftsUnlocked] = useState<GiftUnlockState>(DEFAULT_GIFTS_UNLOCKED);
@@ -1204,6 +1226,46 @@ export default function App() {
     }
   };
 
+  const syncAllProgramToSupabase = async (
+    sessionsList: SessionItem[] = INITIAL_SESSIONS,
+    giftsState: GiftUnlockState = giftsUnlocked
+  ) => {
+    setSyncingSessions(true);
+    try {
+      const ordered = INITIAL_SESSIONS.map((base) => {
+        const found = sessionsList.find((s) => s.id === base.id);
+        return found ? normalizeSessionWithProgram(found) : base;
+      });
+      setSessions(ordered);
+      persistLocalSnapshot(
+        ordered,
+        giftsState,
+        players,
+        activePlayerId,
+        submissions,
+        wallPosts,
+        hasCompletedOnboarding
+      );
+      await supabase.from('sessions').upsert([
+        ...ordered.map((s) => ({
+          id: s.id,
+          data: s,
+          updated_at: new Date().toISOString(),
+        })),
+        {
+          id: '__gift_unlocks__',
+          data: giftsState,
+          updated_at: new Date().toISOString(),
+        },
+      ]);
+      setToast(
+        '⚡ Programmation complète synchronisée avec Supabase et l’Espace Prépa !'
+      );
+    } finally {
+      setSyncingSessions(false);
+    }
+  };
+
   const refreshSessionsFromSupabase = async () => {
     try {
       const { data, error } = await supabase.from('sessions').select('*');
@@ -1212,19 +1274,9 @@ export default function App() {
       const byId = new Map<string, SessionItem>(
         data
           .filter((r: any) => r.id !== '__gift_unlocks__')
-          .map((r: any) => [r.id, r.data as SessionItem])
+          .map((r: any) => [r.id, normalizeSessionWithProgram(r.data)])
       );
-      const orderedSessions = INITIAL_SESSIONS.map((s) => {
-        const remote = byId.get(s.id);
-        if (!remote) return s;
-        return {
-          ...s,
-          ...remote,
-          blocksByEquipment: remote.blocksByEquipment || s.blocksByEquipment,
-          subtitleByEquipment: remote.subtitleByEquipment || s.subtitleByEquipment,
-          consigneByEquipment: remote.consigneByEquipment || s.consigneByEquipment,
-        };
-      });
+      const orderedSessions = INITIAL_SESSIONS.map((s) => byId.get(s.id) || s);
       setSessions(orderedSessions);
 
       let nextGifts = giftsUnlocked;
@@ -1287,19 +1339,12 @@ export default function App() {
           }
           if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
             const byId = new Map<string, SessionItem>(
-              parsed.sessions.map((item: SessionItem) => [item.id, item])
+              parsed.sessions.map((item: SessionItem) => [
+                item.id,
+                normalizeSessionWithProgram(item),
+              ])
             );
-            loadedSessions = INITIAL_SESSIONS.map((s) => {
-              const localS = byId.get(s.id);
-              if (!localS) return s;
-              return {
-                ...s,
-                ...localS,
-                blocksByEquipment: localS.blocksByEquipment || s.blocksByEquipment,
-                subtitleByEquipment: localS.subtitleByEquipment || s.subtitleByEquipment,
-                consigneByEquipment: localS.consigneByEquipment || s.consigneByEquipment,
-              };
-            });
+            loadedSessions = INITIAL_SESSIONS.map((s) => byId.get(s.id) || s);
             setSessions(loadedSessions);
           }
           if (parsed.giftsUnlocked) {
@@ -1353,21 +1398,19 @@ export default function App() {
             const byId = new Map<string, SessionItem>(
               sessionsRes.data
                 .filter((r: any) => r.id !== '__gift_unlocks__')
-                .map((r: any) => [r.id, r.data as SessionItem])
+                .map((r: any) => [r.id, normalizeSessionWithProgram(r.data)])
             );
-            const orderedSessions = INITIAL_SESSIONS.map((s) => {
-              const remote = byId.get(s.id);
-              if (!remote) return s;
-              return {
-                ...s,
-                ...remote,
-                blocksByEquipment: remote.blocksByEquipment || s.blocksByEquipment,
-                subtitleByEquipment: remote.subtitleByEquipment || s.subtitleByEquipment,
-                consigneByEquipment: remote.consigneByEquipment || s.consigneByEquipment,
-              };
-            });
+            const orderedSessions = INITIAL_SESSIONS.map((s) => byId.get(s.id) || s);
             loadedSessions = orderedSessions;
             setSessions(orderedSessions);
+
+            await supabase.from('sessions').upsert(
+              orderedSessions.map((s) => ({
+                id: s.id,
+                data: s,
+                updated_at: new Date().toISOString(),
+              }))
+            );
 
             const giftRow = sessionsRes.data.find((r: any) => r.id === '__gift_unlocks__');
             if (giftRow?.data) {
@@ -2180,6 +2223,18 @@ export default function App() {
       : activeOpenSession.blocks
     : [];
 
+  const editableSubtitleValue =
+    editingSession.category === 'fullbody' &&
+    editingSession.subtitleByEquipment?.[coachEditEquipment] !== undefined
+      ? editingSession.subtitleByEquipment[coachEditEquipment]
+      : editingSession.subtitle;
+
+  const editableBlocksValue =
+    editingSession.category === 'fullbody' &&
+    editingSession.blocksByEquipment?.[coachEditEquipment]
+      ? editingSession.blocksByEquipment[coachEditEquipment]
+      : editingSession.blocks;
+
   return (
     <div className="fixed inset-0 w-screen h-screen overflow-y-auto overflow-x-hidden bg-[#070b14] text-slate-100 flex flex-col lg:flex-row">
       {/* BARRE LATÉRALE GAUCHE : ESPACE STRICT DU JOUEUR */}
@@ -2743,7 +2798,7 @@ export default function App() {
                             : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
                         }`}
                       >
-                        🎄 Cadeaux & Séances
+                        🎄 Cadeaux & Séances ({sessions.length})
                       </button>
                     </div>
                     <button
@@ -3007,13 +3062,23 @@ export default function App() {
                   {coachSectionTab === 'sessions' && (
                     <>
                       <section className="bg-[#0b1120] border border-amber-400/45 rounded-2xl p-5 space-y-3">
-                        <div>
-                          <p className="text-xs font-black uppercase tracking-wider text-amber-400">
-                            Contrôle des Cadeaux (Ouverts uniquement par la Prépa)
-                          </p>
-                          <p className="text-xs text-slate-400 mt-0.5">
-                            Les cadeaux restent bloqués par défaut tant que tu ne cliques pas ici pour les ouvrir.
-                          </p>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-black uppercase tracking-wider text-amber-400">
+                              Contrôle des Cadeaux & Synchronisation Programmation
+                            </p>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              Les cadeaux restent bloqués par défaut tant que tu ne cliques pas ici pour les ouvrir.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={syncingSessions}
+                            onClick={() => syncAllProgramToSupabase(INITIAL_SESSIONS, giftsUnlocked)}
+                            className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-black text-xs transition"
+                          >
+                            ⚡ Forcer la nouvelle programmation
+                          </button>
                         </div>
                         <div className="flex flex-wrap gap-3">
                           <button
@@ -3093,7 +3158,10 @@ export default function App() {
                                 <button
                                   key={s.id}
                                   type="button"
-                                  onClick={() => setEditingSessionId(s.id)}
+                                  onClick={() => {
+                                    setEditingSessionId(s.id);
+                                    setCoachEditEquipment('avec');
+                                  }}
                                   style={{ left: `${s.mapPos.x}%`, top: `${s.mapPos.y}%` }}
                                   className="absolute -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center group"
                                 >
@@ -3127,16 +3195,49 @@ export default function App() {
                               </span>
                               <select
                                 value={editingSession.id}
-                                onChange={(e) => setEditingSessionId(e.target.value)}
+                                onChange={(e) => {
+                                  setEditingSessionId(e.target.value);
+                                  setCoachEditEquipment('avec');
+                                }}
                                 className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white"
                               >
                                 {sessions.map((s) => (
                                   <option key={s.id} value={s.id}>
-                                    {s.mapLabel}
+                                    {s.mapLabel} ({s.badgeDate})
                                   </option>
                                 ))}
                               </select>
                             </div>
+
+                            {editingSession.category === 'fullbody' && (
+                              <div className="flex items-center gap-2 pt-1">
+                                <span className="text-[11px] font-black uppercase text-slate-400">
+                                  Version éditée :
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setCoachEditEquipment('avec')}
+                                  className={`px-3 py-1 rounded-lg text-xs font-black border transition ${
+                                    coachEditEquipment === 'avec'
+                                      ? 'bg-amber-400 text-slate-950 border-amber-200'
+                                      : 'bg-slate-950 text-slate-300 border-slate-700'
+                                  }`}
+                                >
+                                  🏋️ Avec matériel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setCoachEditEquipment('sans')}
+                                  className={`px-3 py-1 rounded-lg text-xs font-black border transition ${
+                                    coachEditEquipment === 'sans'
+                                      ? 'bg-emerald-400 text-slate-950 border-emerald-200'
+                                      : 'bg-slate-950 text-slate-300 border-slate-700'
+                                  }`}
+                                >
+                                  🤸 Sans matériel
+                                </button>
+                              </div>
+                            )}
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <label className="text-[11px] font-bold text-slate-300 space-y-1">
@@ -3157,31 +3258,67 @@ export default function App() {
                                 <span>Sous-titre</span>
                                 <input
                                   type="text"
-                                  value={editingSession.subtitle}
-                                  onChange={(e) =>
-                                    handleUpdateSessionField(editingSession.id, (prev) => ({
-                                      ...prev,
-                                      subtitle: e.target.value,
-                                    }))
-                                  }
+                                  value={editableSubtitleValue}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    handleUpdateSessionField(editingSession.id, (prev) => {
+                                      if (prev.category === 'fullbody') {
+                                        return {
+                                          ...prev,
+                                          subtitleByEquipment: {
+                                            avec:
+                                              coachEditEquipment === 'avec'
+                                                ? val
+                                                : prev.subtitleByEquipment?.avec ||
+                                                  prev.subtitle,
+                                            sans:
+                                              coachEditEquipment === 'sans'
+                                                ? val
+                                                : prev.subtitleByEquipment?.sans ||
+                                                  prev.subtitle,
+                                          },
+                                        };
+                                      }
+                                      return { ...prev, subtitle: val };
+                                    });
+                                  }}
                                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
                                 />
                               </label>
                             </div>
 
-                            {editingSession.blocks.map((block, bIdx) => (
+                            {editableBlocksValue.map((block, bIdx) => (
                               <div key={bIdx} className="space-y-1.5 pt-1">
                                 <input
                                   type="text"
                                   value={block.heading}
-                                  onChange={(e) =>
-                                    handleUpdateSessionField(editingSession.id, (prev) => ({
-                                      ...prev,
-                                      blocks: prev.blocks.map((b, idx) =>
-                                        idx === bIdx ? { ...b, heading: e.target.value } : b
-                                      ),
-                                    }))
-                                  }
+                                  onChange={(e) => {
+                                    const newHeading = e.target.value;
+                                    handleUpdateSessionField(editingSession.id, (prev) => {
+                                      if (
+                                        prev.category === 'fullbody' &&
+                                        prev.blocksByEquipment
+                                      ) {
+                                        return {
+                                          ...prev,
+                                          blocksByEquipment: {
+                                            ...prev.blocksByEquipment,
+                                            [coachEditEquipment]: prev.blocksByEquipment[
+                                              coachEditEquipment
+                                            ].map((b, idx) =>
+                                              idx === bIdx ? { ...b, heading: newHeading } : b
+                                            ),
+                                          },
+                                        };
+                                      }
+                                      return {
+                                        ...prev,
+                                        blocks: prev.blocks.map((b, idx) =>
+                                          idx === bIdx ? { ...b, heading: newHeading } : b
+                                        ),
+                                      };
+                                    });
+                                  }}
                                   className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-[11px] font-black text-amber-300"
                                 />
                                 <textarea
@@ -3189,22 +3326,40 @@ export default function App() {
                                   value={block.lines.join('\n')}
                                   onChange={(e) => {
                                     const updatedLines = e.target.value.split('\n');
-                                    handleUpdateSessionField(editingSession.id, (prev) => ({
-                                      ...prev,
-                                      consigneByRole:
-                                        prev.kind === 'gift' && bIdx === 0
-                                          ? {
-                                              '5D': updatedLines.join(' '),
-                                              '3L': updatedLines.join(' '),
-                                              '34': updatedLines.join(' '),
-                                            }
-                                          : prev.consigneByRole,
-                                      blocks: prev.blocks.map((b, idx) =>
-                                        idx === bIdx
-                                          ? { ...b, lines: updatedLines }
-                                          : b
-                                      ),
-                                    }));
+                                    handleUpdateSessionField(editingSession.id, (prev) => {
+                                      if (
+                                        prev.category === 'fullbody' &&
+                                        prev.blocksByEquipment
+                                      ) {
+                                        return {
+                                          ...prev,
+                                          blocksByEquipment: {
+                                            ...prev.blocksByEquipment,
+                                            [coachEditEquipment]: prev.blocksByEquipment[
+                                              coachEditEquipment
+                                            ].map((b, idx) =>
+                                              idx === bIdx ? { ...b, lines: updatedLines } : b
+                                            ),
+                                          },
+                                        };
+                                      }
+                                      return {
+                                        ...prev,
+                                        consigneByRole:
+                                          prev.kind === 'gift' && bIdx === 0
+                                            ? {
+                                                '5D': updatedLines.join(' '),
+                                                '3L': updatedLines.join(' '),
+                                                '34': updatedLines.join(' '),
+                                              }
+                                            : prev.consigneByRole,
+                                        blocks: prev.blocks.map((b, idx) =>
+                                          idx === bIdx
+                                            ? { ...b, lines: updatedLines }
+                                            : b
+                                        ),
+                                      };
+                                    });
                                   }}
                                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 leading-relaxed"
                                 />
