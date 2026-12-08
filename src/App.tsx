@@ -84,7 +84,7 @@ interface GiftUnlockState {
   'c2-nouvel-an': boolean;
 }
 
-const STORAGE_KEY = 'rca_xv_noel_1900_v33';
+const STORAGE_KEY = 'rca_xv_noel_1900_v34';
 const MY_PROFILE_ID_KEY = 'rca_xv_noel_my_profile_id_v1';
 const ONBOARDING_DONE_KEY = 'rca_xv_noel_onboarding_done_v1';
 const LIKED_POSTS_KEY = 'rca_xv_noel_liked_posts_v1';
@@ -94,6 +94,22 @@ const DEFAULT_FIELD_URL = encodeURI('/terrain noel.jpeg');
 const DEFAULT_GIFTS_UNLOCKED: GiftUnlockState = {
   'c1-noel': false,
   'c2-nouvel-an': false,
+};
+
+const GUEST_PLAYER: Player = {
+  id: 'guest',
+  firstName: 'Joueur',
+  lastName: '',
+  name: 'Joueur invité',
+  roleId: '3L',
+  poste: '3ème Ligne',
+  group: 'Avants',
+  avatarId: 'rugby',
+  points: 0,
+  trainingMinutes: 0,
+  completedIds: [],
+  streakCount: 0,
+  streakBonusAwarded: false,
 };
 
 const AVATARS: { id: AvatarId; label: string; emoji: string }[] = [
@@ -684,84 +700,8 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
 ];
 
-const INITIAL_PLAYERS: Player[] = [
-  {
-    id: 'p1',
-    firstName: 'Maxime',
-    lastName: 'L.',
-    name: 'Maxime L.',
-    roleId: '3L',
-    poste: '3ème Ligne',
-    group: 'Avants',
-    avatarId: 'rugby',
-    points: 0,
-    trainingMinutes: 0,
-    completedIds: [],
-    streakCount: 0,
-    streakBonusAwarded: false,
-  },
-  {
-    id: 'p2',
-    firstName: 'Lucas',
-    lastName: 'D.',
-    name: 'Lucas D.',
-    roleId: '34',
-    poste: 'Trois-Quarts',
-    group: 'Trois-quarts',
-    avatarId: 'santa',
-    points: 0,
-    trainingMinutes: 0,
-    completedIds: [],
-    streakCount: 0,
-    streakBonusAwarded: false,
-  },
-  {
-    id: 'p3',
-    firstName: 'Antoine',
-    lastName: 'B.',
-    name: 'Antoine B.',
-    roleId: '5D',
-    poste: '5 de Devant',
-    group: 'Avants',
-    avatarId: 'reindeer',
-    points: 0,
-    trainingMinutes: 0,
-    completedIds: [],
-    streakCount: 0,
-    streakBonusAwarded: false,
-  },
-  {
-    id: 'p4',
-    firstName: 'Théo',
-    lastName: 'M.',
-    name: 'Théo M.',
-    roleId: '34',
-    poste: 'Trois-Quarts',
-    group: 'Trois-quarts',
-    avatarId: 'elf',
-    points: 0,
-    trainingMinutes: 0,
-    completedIds: [],
-    streakCount: 0,
-    streakBonusAwarded: false,
-  },
-  {
-    id: 'p5',
-    firstName: 'Paul',
-    lastName: 'R.',
-    name: 'Paul R.',
-    roleId: '3L',
-    poste: '3ème Ligne',
-    group: 'Avants',
-    avatarId: 'unicorn',
-    points: 0,
-    trainingMinutes: 0,
-    completedIds: [],
-    streakCount: 0,
-    streakBonusAwarded: false,
-  },
-];
-
+// Aucun joueur fictif : seuls les joueurs réellement inscrits apparaissent sur les podiums
+const INITIAL_PLAYERS: Player[] = [];
 const INITIAL_SUBMISSIONS: Submission[] = [];
 const INITIAL_WALL_POSTS: SessionWallPost[] = [];
 
@@ -836,7 +776,7 @@ function mergePlayersList(...lists: Player[][]): Player[] {
   const map = new Map<string, Player>();
   for (const list of lists) {
     for (const p of list || []) {
-      if (!p?.id) continue;
+      if (!p?.id || p.id === 'guest') continue;
       const existing = map.get(p.id);
       if (!existing) {
         map.set(p.id, p);
@@ -1015,7 +955,11 @@ function PodiumMarches({
   onSelectBadge: (badge: PlayerBadge, playerName: string) => void;
 }) {
   if (list.length === 0) {
-    return <p className="text-xs text-slate-500 py-4 text-center">{emptyText}</p>;
+    return (
+      <p className="text-xs text-slate-400 py-5 text-center">
+        {emptyText}
+      </p>
+    );
   }
 
   const first = list[0];
@@ -1088,7 +1032,7 @@ function PodiumMarches({
         )}
         <div className="w-full h-16 rounded-t-2xl bg-gradient-to-b from-orange-600/45 to-orange-950/75 border border-orange-500/40 flex flex-col items-center justify-center">
           <span className="text-lg">🥉</span>
-          <span className="text-[11px] font-black text-orange-200">3e</span>
+          <span className="text-xs font-black text-orange-200">3e</span>
         </div>
       </div>
     </div>
@@ -1127,7 +1071,7 @@ export default function App() {
     } catch {
       // Ignore
     }
-    return INITIAL_PLAYERS[0].id;
+    return GUEST_PLAYER.id;
   });
   const [submissions, setSubmissions] = useState<Submission[]>(INITIAL_SUBMISSIONS);
   const [validationTab, setValidationTab] = useState<'pending' | 'validated'>('pending');
@@ -1205,7 +1149,7 @@ export default function App() {
     onboardingDone = hasCompletedOnboarding
   ) => {
     try {
-      if (onboardingDone) {
+      if (onboardingDone && myProfileId && myProfileId !== GUEST_PLAYER.id) {
         localStorage.setItem(MY_PROFILE_ID_KEY, myProfileId);
         localStorage.setItem(ONBOARDING_DONE_KEY, 'true');
       }
@@ -1308,13 +1252,13 @@ export default function App() {
     let active = true;
 
     const loadAllData = async () => {
-      let lockedProfileId = INITIAL_PLAYERS[0].id;
+      let lockedProfileId = GUEST_PLAYER.id;
       let hasExplicitUserProfile = false;
       let loadedSessions = INITIAL_SESSIONS;
       let loadedGifts = DEFAULT_GIFTS_UNLOCKED;
-      let loadedPlayers = INITIAL_PLAYERS;
-      let loadedSubs = INITIAL_SUBMISSIONS;
-      let loadedWall = INITIAL_WALL_POSTS;
+      let loadedPlayers: Player[] = [];
+      let loadedSubs: Submission[] = [];
+      let loadedWall: SessionWallPost[] = [];
 
       try {
         const urlParams = new URLSearchParams(window.location.search);
@@ -1354,8 +1298,8 @@ export default function App() {
             };
             setGiftsUnlocked(loadedGifts);
           }
-          if (Array.isArray(parsed.players) && parsed.players.length > 0) {
-            loadedPlayers = mergePlayersList(INITIAL_PLAYERS, parsed.players);
+          if (Array.isArray(parsed.players)) {
+            loadedPlayers = mergePlayersList(parsed.players);
             setPlayers(loadedPlayers);
             if (hasExplicitUserProfile) {
               const foundLocal = loadedPlayers.find(
@@ -1435,25 +1379,20 @@ export default function App() {
             ]);
           }
 
-          if (playersRes.data && playersRes.data.length > 0) {
+          if (playersRes.data) {
             const dbPlayers = playersRes.data.map(rowToPlayer);
-            const merged = mergePlayersList(INITIAL_PLAYERS, dbPlayers);
-            loadedPlayers = merged;
-            setPlayers(merged);
+            const cleanedPlayers = mergePlayersList(dbPlayers);
+            loadedPlayers = cleanedPlayers;
+            setPlayers(cleanedPlayers);
 
             if (hasExplicitUserProfile) {
-              const matched = merged.find((p) => p.id === lockedProfileId);
+              const matched = cleanedPlayers.find((p) => p.id === lockedProfileId);
               if (matched) {
                 lockMyPlayerProfile(matched.id);
                 setSelectedRole(matched.roleId || '3L');
                 setJoinModalOpen(false);
               }
             }
-          } else {
-            const toSeed = mergePlayersList(INITIAL_PLAYERS, loadedPlayers);
-            loadedPlayers = toSeed;
-            setPlayers(toSeed);
-            await supabase.from('players').upsert(toSeed.map(playerToRow));
           }
 
           if (subsRes.data) {
@@ -1498,8 +1437,7 @@ export default function App() {
         async () => {
           const { data } = await supabase.from('players').select('*');
           if (data) {
-            const dbList = data.map(rowToPlayer);
-            setPlayers(mergePlayersList(INITIAL_PLAYERS, dbList));
+            setPlayers(mergePlayersList(data.map(rowToPlayer)));
           }
         }
       )
@@ -1574,7 +1512,7 @@ export default function App() {
   }, [timerRunning]);
 
   const currentPlayer =
-    players.find((p) => p.id === activePlayerId) || players[0];
+    players.find((p) => p.id === activePlayerId) || GUEST_PLAYER;
   const currentAvatar = AVATARS.find((a) => a.id === currentPlayer.avatarId) || AVATARS[0];
   const currentRoleObj = ROLES.find((r) => r.id === currentPlayer.roleId) || ROLES[1];
   const activeOpenSession = sessions.find((s) => s.id === openSessionId) || null;
@@ -1683,6 +1621,7 @@ export default function App() {
 
   const handleRoleSelect = async (roleId: RoleId) => {
     setSelectedRole(roleId);
+    if (!hasCompletedOnboarding || currentPlayer.id === GUEST_PLAYER.id) return;
     const r = ROLES.find((item) => item.id === roleId)!;
     const updatedPlayer: Player = {
       ...currentPlayer,
@@ -1800,7 +1739,7 @@ export default function App() {
     const nextSubmissions = submissions.filter((s) => s.playerId !== player.id);
     const nextWallPosts = wallPosts.filter((w) => w.playerId !== player.id);
 
-    const fallbackPlayer = nextPlayers[0] || INITIAL_PLAYERS[0];
+    const fallbackPlayer = nextPlayers[0] || GUEST_PLAYER;
     const nextActiveId =
       activePlayerId === player.id ? fallbackPlayer.id : activePlayerId;
 
@@ -1809,8 +1748,19 @@ export default function App() {
     setWallPosts(nextWallPosts);
 
     if (activePlayerId === player.id) {
-      lockMyPlayerProfile(fallbackPlayer.id);
-      setSelectedRole(fallbackPlayer.roleId || '3L');
+      if (nextPlayers[0]) {
+        lockMyPlayerProfile(nextPlayers[0].id);
+        setSelectedRole(nextPlayers[0].roleId || '3L');
+      } else {
+        setActivePlayerId(GUEST_PLAYER.id);
+        setHasCompletedOnboarding(false);
+        try {
+          localStorage.removeItem(MY_PROFILE_ID_KEY);
+          localStorage.removeItem(ONBOARDING_DONE_KEY);
+        } catch {
+          // Ignore
+        }
+      }
     }
 
     persistLocalSnapshot(
@@ -1820,10 +1770,10 @@ export default function App() {
       nextActiveId,
       nextSubmissions,
       nextWallPosts,
-      hasCompletedOnboarding
+      Boolean(nextPlayers.length > 0 && activePlayerId !== player.id)
     );
 
-    setToast(`Profil de ${player.name} supprimé.`);
+    setToast(`Profil de ${player.name} supprimé — les podiums sont actualisés.`);
 
     await Promise.all([
       supabase.from('players').delete().eq('id', player.id),
@@ -2177,14 +2127,15 @@ export default function App() {
   const displayedSubmissions =
     validationTab === 'pending' ? pendingSubmissions : validatedSubmissions;
 
-  const sortedPlayers = [...players].sort((a, b) => b.points - a.points);
-  const demoPlayerIds = new Set(INITIAL_PLAYERS.map((p) => p.id));
-  const createdPlayers = sortedPlayers.filter((p) => !demoPlayerIds.has(p.id));
+  // Podiums alimentés uniquement par les joueurs inscrits
+  const registeredPlayers = players.filter((p) => p.id !== GUEST_PLAYER.id);
+  const sortedPlayers = [...registeredPlayers].sort((a, b) => b.points - a.points);
+  const createdPlayers = sortedPlayers;
   const top3Global = sortedPlayers.slice(0, 3);
-  const avantsPoints = players
+  const avantsPoints = registeredPlayers
     .filter((p) => p.group === 'Avants')
     .reduce((sum, p) => sum + p.points, 0);
-  const troisQuartsPoints = players
+  const troisQuartsPoints = registeredPlayers
     .filter((p) => p.group === 'Trois-quarts')
     .reduce((sum, p) => sum + p.points, 0);
   const totalClashPoints = avantsPoints + troisQuartsPoints;
@@ -2291,7 +2242,7 @@ export default function App() {
           </nav>
         </div>
         <div className="mt-6 pt-4 border-t border-slate-800/80 space-y-3">
-          {hasCompletedOnboarding ? (
+          {hasCompletedOnboarding && currentPlayer.id !== GUEST_PLAYER.id ? (
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-lg">
                 {currentAvatar.emoji}
@@ -2507,7 +2458,7 @@ export default function App() {
                   <span>Challenge Noël • Podiums</span>
                 </h2>
                 <p className="text-xs text-slate-300">
-                  • Photo obligatoire pour envoyer une séance → déblocage de la séance suivante uniquement après validation du prépa • 3 séances d&apos;affilée = badge et points bonus.
+                  • Podiums mis à jour en temps réel selon les joueurs inscrits et leurs validations • 3 séances d&apos;affilée = badge et points bonus.
                 </p>
               </div>
               <section className="bg-[#0b1120] border border-amber-400/45 rounded-2xl p-5 space-y-2 shadow-lg">
@@ -2516,7 +2467,7 @@ export default function App() {
                 </p>
                 <PodiumMarches
                   list={top3Global}
-                  emptyText="Aucun joueur classé."
+                  emptyText="Aucun joueur inscrit pour le moment — le podium s’affichera dès qu’un joueur crée son profil."
                   onSelectBadge={(b, playerName) =>
                     setBadgeInfo({ ...b, playerName })
                   }
@@ -2568,7 +2519,7 @@ export default function App() {
                         </h3>
                         <PodiumMarches
                           list={roleTop3}
-                          emptyText="Pas encore de joueur sur ce poste."
+                          emptyText="Aucun joueur inscrit sur ce poste."
                           onSelectBadge={(b, playerName) =>
                             setBadgeInfo({ ...b, playerName })
                           }
