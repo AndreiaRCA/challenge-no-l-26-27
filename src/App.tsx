@@ -4,6 +4,12 @@ import { supabase } from './supabase';
 type RoleId = '5D' | '3L' | '34';
 type GroupId = 'Avants' | 'Trois-quarts';
 type AvatarId = 'rugby' | 'santa' | 'reindeer' | 'elf' | 'unicorn';
+type EquipmentMode = 'avec' | 'sans';
+
+interface WorkoutBlock {
+  heading: string;
+  lines: string[];
+}
 
 interface Player {
   id: string;
@@ -33,7 +39,10 @@ interface SessionItem {
   consigneLabel: string;
   consigneByRole: Record<RoleId, string>;
   consigneRightHint: string;
-  blocks: { heading: string; lines: string[] }[];
+  blocks: WorkoutBlock[];
+  blocksByEquipment?: Record<EquipmentMode, WorkoutBlock[]>;
+  subtitleByEquipment?: Record<EquipmentMode, string>;
+  consigneByEquipment?: Record<EquipmentMode, Record<RoleId, string>>;
   defaultSeconds: number;
   mapLabel: string;
   mapSubLabel: string;
@@ -75,7 +84,7 @@ interface GiftUnlockState {
   'c2-nouvel-an': boolean;
 }
 
-const STORAGE_KEY = 'rca_xv_noel_1900_v31';
+const STORAGE_KEY = 'rca_xv_noel_1900_v32';
 const MY_PROFILE_ID_KEY = 'rca_xv_noel_my_profile_id_v1';
 const ONBOARDING_DONE_KEY = 'rca_xv_noel_onboarding_done_v1';
 const LIKED_POSTS_KEY = 'rca_xv_noel_liked_posts_v1';
@@ -104,41 +113,119 @@ const ROLES: { id: RoleId; label: string; short: string; group: GroupId }[] = [
 const INITIAL_SESSIONS: SessionItem[] = [
   {
     id: 's1-fb',
-    badgeDate: '21 Décembre',
+    badgeDate: 'Semaine 1 • Full Body N°1',
     pointsLabel: '+50 PTS',
     points: 50,
     deadlineText: 'Photo requise + validation prépa',
-    title: 'Séance 1 : Musculation Full Body',
-    subtitle: 'Renforcement global • Sans matériel (0’ à 40’)',
+    title: 'Séance 1 : Musculation Full Body N°1',
+    subtitle: 'W.UP • EMOM 24’ • For Time (Avec ou Sans matériel)',
     consigneLabel: 'CONSIGNE POSTE',
     consigneByRole: {
-      '5D': 'Focus gainage lourd & stabilité appuis (5D)',
-      '3L': 'Rythme soutenu & explosivité (3ème Ligne)',
+      '5D': 'Focus stabilité, gainage & appuis (5D)',
+      '3L': 'Rythme soutenu & transitions propres (3ème Ligne)',
       '34': 'Vitesse d’exécution & dynamisme (Trois-Quarts)',
     },
-    consigneRightHint: 'Circuit 40 min',
+    consigneByEquipment: {
+      avec: {
+        '5D': 'Farmer walk 2x 35kg • Squat @RIR 3 • Stabilité (5D)',
+        '3L': 'EMOM 24’ + For Time (7 / 5 / 3 combos) (3ème Ligne)',
+        '34': 'Explosivité & vitesse d’exécution sur combos (Trois-Quarts)',
+      },
+      sans: {
+        '5D': 'Gainage & poussée contrôlée sans matériel (5D)',
+        '3L': '0’–40’ tranches de 5’ • Rythme constant (3ème Ligne)',
+        '34': 'Dynamisme & propreté sans matériel (Trois-Quarts)',
+      },
+    },
+    subtitleByEquipment: {
+      avec: 'W.UP (3 tours) • EMOM 24’ • For Time',
+      sans: 'Sans matériel • Blocs de 5’ (0’ à 40’)',
+    },
+    consigneRightHint: 'Full Body N°1',
     blocks: [
       {
-        heading: 'BLOC 0’ – 20’ (PAR TRANCHES DE 5’)',
+        heading: 'W.UP - 3 TOURS',
         lines: [
-          '→ 0’-5’ : 10 oiseau bouteilles d’eau + single leg deadlift',
-          '→ 5’-10’ : 20" burpees + 6/côté pompes ouverture',
-          '→ 10’-15’ : 5 sauts sur chaise + 30" planche',
-          '→ 15’-20’ : 5 pompes sautées + 10 développé militaire bouteilles d’eau',
+          "→ 2 x marche de l'ours carré 5m",
+          '→ Goblet squat (10/20/30)',
+          '→ Tractions australiennes (10/15/20)',
+          '→ Step up (10/20/30)',
         ],
       },
       {
-        heading: 'BLOC 20’ – 40’ & FINISHER',
+        heading: "EMOM 24'",
         lines: [
-          '→ 20’-25’ : 15->0 tractions australiennes + squats sautés',
-          '→ 25’-30’ : 2 dips (x2 à chaque nouveau tour) + fentes marchées',
-          '→ 35’-40’ : 30" sit up + 30" russian twist',
+          '→ 3 fentes sur place alternés avt/arrière',
+          '→ 10 Développé militaire barre',
+          '→ 40" Dead bug',
+          '→ Bike (2 x 10" / 10")',
+          '→ Farmer walk 40" (2 x 35kg)',
+          '→ 40" Max Burpee',
+        ],
+      },
+      {
+        heading: 'FOR TIME (1 COMBO = 2 TIRAGE BUSTE PENCHÉ / 1 ARRACHÉ HALTÈRES)',
+        lines: [
+          '→ 7 combos + 42 cal Row',
+          '→ 5 combos + 30 Kcal',
+          '→ 3 combos + 18 Kcal',
         ],
       },
     ],
+    blocksByEquipment: {
+      avec: [
+        {
+          heading: 'W.UP - 3 TOURS',
+          lines: [
+            "→ 2 x marche de l'ours carré 5m",
+            '→ Goblet squat (10/20/30)',
+            '→ Tractions australiennes (10/15/20)',
+            '→ Step up (10/20/30)',
+          ],
+        },
+        {
+          heading: "EMOM 24'",
+          lines: [
+            '→ 3 fentes sur place alternés avt/arrière',
+            '→ 10 Développé militaire barre',
+            '→ 40" Dead bug',
+            '→ Bike (2 x 10" / 10")',
+            '→ Farmer walk 40" (2 x 35kg)',
+            '→ 40" Max Burpee',
+          ],
+        },
+        {
+          heading: 'FOR TIME (1 COMBO = 2 TIRAGE BUSTE PENCHÉ / 1 ARRACHÉ HALTÈRES)',
+          lines: [
+            '→ 7 combos + 42 cal Row',
+            '→ 5 combos + 30 Kcal',
+            '→ 3 combos + 18 Kcal',
+          ],
+        },
+      ],
+      sans: [
+        {
+          heading: "SANS MATÉRIEL • 0' – 20' (PAR TRANCHES DE 5')",
+          lines: [
+            "→ 0'-5' : 10 Oiseau bouteilles d'eau + Single leg deadlift",
+            '→ 5\'-10\' : 20" Burpees + 6/côté pompes ouverture',
+            '→ 10\'-15\' : 5 sauts sur chaise + 30" planche',
+            "→ 15'-20' : 5 Pompes sautées + 10 Développé militaire bouteilles d'eau",
+          ],
+        },
+        {
+          heading: "SANS MATÉRIEL • 20' – 40'",
+          lines: [
+            '→ 20\'-25\' : 15->0 Tractions australiennes + Squats sautés',
+            '→ 25\'-30\' : 2 Dips (x2 à chaque nouveau tour) + Fentes marchées',
+            '→ 35\'-40\' : 30" Sit up + 30" Russian twist',
+          ],
+        },
+      ],
+    },
     defaultSeconds: 40 * 60,
-    mapLabel: 'Musculation n°1 (21/12)',
-    mapSubLabel: 'Sans matériel • 40 min',
+    mapLabel: 'Full Body N°1',
+    mapSubLabel: 'Avec / Sans matériel',
     mapPos: { x: 18, y: 90 },
     kind: 'session',
     category: 'fullbody',
@@ -146,28 +233,32 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's2-course1',
-    badgeDate: '22 Décembre',
+    badgeDate: 'Semaine 1 • Course N°1',
     pointsLabel: '+50 PTS',
     points: 50,
     deadlineText: 'Photo requise + validation prépa',
-    title: 'Séance 2 : Course n°1',
+    title: 'Séance 2 : Course N°1 (Semaine 1)',
     subtitle: 'Endurance & Course continue',
     consigneLabel: 'DISTANCE À FAIRE',
     consigneByRole: {
-      '5D': '6 KM (Course n°1)',
-      '3L': '6,5 KM (Course n°1)',
-      '34': '7 KM for time (Course n°1)',
+      '5D': 'AVANT : 6 KM',
+      '3L': '3ÈME LIGNE : 6,5 KM',
+      '34': '3/4 : 7 KM for time',
     },
-    consigneRightHint: 'Course n°1',
+    consigneRightHint: 'Semaine 1 • Course N°1',
     blocks: [
       {
-        heading: 'COURSE N°1',
-        lines: ['Avants : 6 km | 3ème Ligne : 6,5 km | ¾ : 7 km for time'],
+        heading: 'COURSE N°1 (SEMAINE 1)',
+        lines: [
+          '→ AVANT : 6 KM',
+          '→ 3ÈME LIGNE : 6,5 KM',
+          '→ 3/4 : 7 KM for time',
+        ],
       },
     ],
     defaultSeconds: 45 * 60,
-    mapLabel: 'Course n°1 (22/12)',
-    mapSubLabel: '6,5 KM • Course continue',
+    mapLabel: 'Course N°1 (S1)',
+    mapSubLabel: '6 KM • 6,5 KM • 7 KM',
     mapPos: { x: 82, y: 90 },
     kind: 'session',
     category: 'course',
@@ -175,78 +266,143 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's3-fb-mat1',
-    badgeDate: '23 Décembre',
+    badgeDate: 'Semaine 1 • Full Body N°2',
     pointsLabel: '+50 PTS',
     points: 50,
-    deadlineText: 'Débloqué après validation Muscu 1',
-    title: 'Séance 3 : Musculation Full Body (N°2)',
-    subtitle: 'Abdos 6’ • E2MOM 24’ • EMOM 10’',
+    deadlineText: 'Débloqué après validation Full Body N°1',
+    title: 'Séance 3 : Musculation Full Body N°2',
+    subtitle: 'Avec ou Sans matériel',
     consigneLabel: 'CONSIGNE POSTE',
     consigneByRole: {
-      '5D': 'Stabilité & poussée (5D)',
-      '3L': 'Volume & répétitions propres (3ème Ligne)',
-      '34': 'Explosivité & appuis (Trois-Quarts)',
+      '5D': 'Stabilité & gainage (5D)',
+      '3L': 'Volume & régularité (3ème Ligne)',
+      '34': 'Explosivité & vitesse (Trois-Quarts)',
     },
-    consigneRightHint: '23 Décembre',
+    consigneByEquipment: {
+      avec: {
+        '5D': '4 x Squat @RIR 3 -> 4/J Single leg haltères • Pull up 10,9,8 (5D)',
+        '3L': 'EMOM 24’ + R:1’30 + 3’ UB dynamique + R:1’30 + EMOM 10’ (3ème Ligne)',
+        '34': '4x épaulé -> 5 Burpee overbar • Box jump 1-10 (Trois-Quarts)',
+      },
+      sans: {
+        '5D': 'Dips chaise + gainage militaire • Stabilité (5D)',
+        '3L': '24’ E2MOM + FOR TIME HAUT (3ème Ligne)',
+        '34': 'Pompes ouverture + burpees • Dynamisme (Trois-Quarts)',
+      },
+    },
+    subtitleByEquipment: {
+      avec: 'Rameur/Gainage/Devil Burpee • EMOM 24’ • 3’ UB • EMOM 10’',
+      sans: 'Sans matériel • 24’ E2MOM + FOR TIME HAUT',
+    },
+    consigneRightHint: 'Full Body N°2',
     blocks: [
       {
-        heading: 'CIRCUIT ABDOS 6’ & E2MOM 24’',
+        heading: 'DÉBUT DE SÉANCE',
         lines: [
-          '→ 6’ : 30" gainage militaire, 30" parachutiste, 30" obliques (x2)',
-          '→ E2MOM 24’ : 6/J pistol squat + 6/J relevée bassin 1 jambe',
-          '→ 10 burpees + 6/J fentes latérales • 45" dips chaise + 8/côté bird dog (R: 2’)',
+          '→ 30" rameur max cal',
+          '→ 30" gainage au choix',
+          '→ 6-8 Devil Burpee',
         ],
       },
       {
-        heading: 'EMOM 10’',
+        heading: "EMOM 24'",
         lines: [
-          'Step up : 4/4/2 ; 6/4/2/2 ; 4/4/2',
-          'Pompes : 2/4/6 ; 2/4/6/8 ; 6/6/max',
+          '→ 4 x Squat @RIR 3 -> 4/J Single leg haltères',
+          '→ 4x épaulé -> 5 Burpee overbar',
+          '→ 4x Tirage gorille alterné -> 8x KB swing',
+          '→ Passes ou manip balle rugby 30"',
+        ],
+      },
+      {
+        heading: "3' UB DYNAMIQUE & EMOM 10' (10->1)",
+        lines: [
+          "→ R: 1'30 / 3' UB dynamique / R: 1'30",
+          "→ EMOM 10' (10->1) : Pull up 10, 9, 8 • 1-10 Box jump",
         ],
       },
     ],
+    blocksByEquipment: {
+      avec: [
+        {
+          heading: 'DÉBUT DE SÉANCE',
+          lines: [
+            '→ 30" rameur max cal',
+            '→ 30" gainage au choix',
+            '→ 6-8 Devil Burpee',
+          ],
+        },
+        {
+          heading: "EMOM 24'",
+          lines: [
+            '→ 4 x Squat @RIR 3 -> 4/J Single leg haltères',
+            '→ 4x épaulé -> 5 Burpee overbar',
+            '→ 4x Tirage gorille alterné -> 8x KB swing',
+            '→ Passes ou manip balle rugby 30"',
+          ],
+        },
+        {
+          heading: "3' UB DYNAMIQUE & EMOM 10' (10->1)",
+          lines: [
+            "→ R: 1'30 / 3' UB dynamique / R: 1'30",
+            "→ EMOM 10' (10->1) : Pull up 10, 9, 8 • 1-10 Box jump",
+          ],
+        },
+      ],
+      sans: [
+        {
+          heading: "24' E2MOM (SANS MATÉRIEL • ÉCHAUFFEMENT : MOBILITÉ AU CHOIX)",
+          lines: [
+            '→ 1. 15 pompes + 15 pompes australiennes table',
+            '→ 2. 45" Crunchs + 45" planche',
+            '→ 3. 15 Dips chaise + 15 pompes piquées',
+          ],
+        },
+        {
+          heading: 'FOR TIME HAUT (SANS MATÉRIEL)',
+          lines: [
+            '→ 50 pompes diamants',
+            '→ 40 burpees',
+            '→ 30 Pompes ouverture',
+            "→ 30 biceps curl bouteille d'eau (1L)",
+          ],
+        },
+      ],
+    },
     defaultSeconds: 45 * 60,
-    mapLabel: 'Musculation n°2 (23/12)',
-    mapSubLabel: '23 Décembre',
+    mapLabel: 'Full Body N°2',
+    mapSubLabel: 'Avec / Sans matériel',
     mapPos: { x: 23, y: 74 },
     kind: 'session',
     category: 'fullbody',
   },
   {
     id: 'extra-muscu',
-    badgeDate: 'Bonus • Trêve Hivernale',
+    badgeDate: 'Bonus • Semaine 1',
     pointsLabel: '+50 PTS',
     points: 50,
     deadlineText: 'Disponible à tout moment',
-    title: 'Séance EXTRA Musculation Full Body',
-    subtitle: 'E2MOM 24’ + For Time Haut',
-    consigneLabel: 'CONSIGNE POSTE',
+    title: 'Séance EXTRA Course N°2 (Semaine 1)',
+    subtitle: '5’ gammes • 3x 4’ (20"/20") • 2x 3’ (10"/10")',
+    consigneLabel: 'FORMAT SÉANCE',
     consigneByRole: {
-      '5D': 'Charge contrôlée & gainage (5D)',
-      '3L': 'Intensité constante (3ème Ligne)',
-      '34': 'Vitesse & propreté technique (Trois-Quarts)',
+      '5D': "5' gammes • 3x 4' (20\" course / 20\" footing, R:2') • 2x 3' (10\"/10\", R:1'30)",
+      '3L': "5' gammes • 3x 4' (20\" course / 20\" footing, R:2') • 2x 3' (10\"/10\", R:1'30)",
+      '34': "5' gammes • 3x 4' (20\" course / 20\" footing, R:2') • 2x 3' (10\"/10\", R:1'30)",
     },
-    consigneRightHint: 'Bonus +50 PTS',
+    consigneRightHint: 'EXTRA Semaine 1',
     blocks: [
       {
-        heading: '24’ E2MOM',
+        heading: 'EXTRA : COURSE N°2 (SEMAINE 1)',
         lines: [
-          '1. 15 pompes + 15 pompes australiennes table',
-          '2. 45" crunchs + 45" planche',
-          '3. 15 dips chaise + 15 pompes piquées',
-        ],
-      },
-      {
-        heading: 'FOR TIME HAUT',
-        lines: [
-          '50 pompes diamants • 40 burpees',
-          '30 pompes ouverture • 30 biceps curl bouteille d’eau (1L)',
+          "→ 5' échauffement gammes",
+          '→ 3x 4\' - 20" course - 20" footing (2\' récup entre chaque bloc)',
+          '→ 2x 3\' - 10"/10" ; 1\'30 récup',
         ],
       },
     ],
     defaultSeconds: 30 * 60,
-    mapLabel: 'Séance EXTRA Mu...',
-    mapSubLabel: 'Bonus Full Body',
+    mapLabel: 'EXTRA Course N°2',
+    mapSubLabel: 'Semaine 1 • Bonus',
     mapPos: { x: 77, y: 74 },
     kind: 'extra',
     category: 'extra',
@@ -284,32 +440,32 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's4-inter-long',
-    badgeDate: '27 Décembre',
+    badgeDate: 'Semaine 2 • Course N°1',
     pointsLabel: '+50 PTS',
     points: 50,
-    deadlineText: 'Débloqué après validation Course 1',
-    title: 'Séance 4 : Course n°2 (30"/30")',
-    subtitle: '3 x 6’ - 30"/30" • Récup 3’ • 100% VMA',
+    deadlineText: 'Débloqué après validation Course N°1 (S1)',
+    title: 'Séance 4 : Course N°1 (Semaine 2)',
+    subtitle: '5’ gammes • 3 x 6’ - 30"/30" • Récup 3’ 100% VMA',
     consigneLabel: 'DISTANCE À FAIRE',
     consigneByRole: {
-      '5D': '62m navette (Course n°2 • 30"/30")',
-      '3L': '62,5m navette (Course n°2 • 30"/30")',
-      '34': '64,5m navette (Course n°2 • 30"/30")',
+      '5D': '5D : 62m navette (3 x 6\' - 30"/30", R:3\' 100% VMA)',
+      '3L': '3ème Ligne : 62,5m navette (3 x 6\' - 30"/30", R:3\' 100% VMA)',
+      '34': '3/4 : 64,5m navette (3 x 6\' - 30"/30", R:3\' 100% VMA)',
     },
-    consigneRightHint: '27 Décembre',
+    consigneRightHint: 'Semaine 2 • 30"/30"',
     blocks: [
       {
-        heading: 'COURSE N°2 • INTERMITTENT 30"/30"',
+        heading: 'COURSE N°1 (SEMAINE 2)',
         lines: [
           "→ 5' échauffement gammes",
-          "→ 3 x 6' - 30\"/30\" ; récup 3' 100% VMA (avec changements de direction)",
-          'Distances : 5D → 62m | 3ème Ligne → 62,5m | ¾ → 64,5m',
+          '→ 3 x 6\' - 30"/30" ; récup 3\' 100% VMA (avec des changements de direction)',
+          '→ Distances : 5D → 62m navette | 3ème Ligne → 62,5m navette | 3/4 → 64,5m navette',
         ],
       },
     ],
     defaultSeconds: 35 * 60,
-    mapLabel: 'Course n°2 (27/12)',
-    mapSubLabel: '62.5m navette • 30"/30"',
+    mapLabel: 'Course N°1 (S2)',
+    mapSubLabel: '30"/30" • Navettes',
     mapPos: { x: 72, y: 58 },
     kind: 'session',
     category: 'course',
@@ -320,28 +476,27 @@ const INITIAL_SESSIONS: SessionItem[] = [
     pointsLabel: '+50 PTS',
     points: 50,
     deadlineText: 'Disponible à tout moment',
-    title: 'Séance EXTRA Course',
-    subtitle: 'Intermittent ou sortie course bonus',
+    title: 'Séance EXTRA Sprints & Navettes',
+    subtitle: 'Navettes 15"/15" + Sprints 100%',
     consigneLabel: 'DISTANCE À FAIRE',
     consigneByRole: {
-      '5D': '62m navette ou 6 km course (5D)',
-      '3L': '62,5m navette ou 6,5 km course (3ème Ligne)',
-      '34': '64,5m navette ou 7 km course (Trois-Quarts)',
+      '5D': '5D : 62m navette + Sprints 20m (3 x 3 reps 100%, R:1\'15)',
+      '3L': '3ème Ligne : 62,5m navette + Sprints 30m (3 x 3 reps 100%, R:1\'15)',
+      '34': '3/4 : 64,5m navette + Sprints 30m (3 x 3 reps 100%, R:1\'15)',
     },
     consigneRightHint: 'Bonus +50 PTS',
     blocks: [
       {
-        heading: 'OPTION EXTRA COURSE',
+        heading: 'SPRINTS & NAVETTES BONUS',
         lines: [
-          "→ 5' échauffement gammes",
-          "→ 3x 4' - 20\" course - 20\" footing (2' récup)",
-          "→ 2x 3'-10\"/10\" ; 1'30 récup",
+          '→ Sprints 20 m avants / 30m les autres',
+          "→ 3 x 3 répétitions 100% ; 1'15 entre chaque sprint",
         ],
       },
     ],
     defaultSeconds: 30 * 60,
-    mapLabel: 'Séance EXTRA Co...',
-    mapSubLabel: 'Bonus Course',
+    mapLabel: 'EXTRA Sprints',
+    mapSubLabel: 'Bonus Vitesse',
     mapPos: { x: 34, y: 42 },
     kind: 'extra',
     category: 'extra',
@@ -349,38 +504,113 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's5-fb-mat2',
-    badgeDate: '29 Décembre',
+    badgeDate: 'Semaine 2 • Full Body N°3',
     pointsLabel: '+50 PTS',
     points: 50,
-    deadlineText: 'Débloqué après validation Muscu 2',
-    title: 'Séance 5 : Musculation Full Body (N°3)',
-    subtitle: 'W.UP • E2MOM 24’ • For Time • EMOM 10’',
+    deadlineText: 'Débloqué après validation Full Body N°2',
+    title: 'Séance 5 : Musculation Full Body N°3',
+    subtitle: 'Avec ou Sans matériel',
     consigneLabel: 'CONSIGNE POSTE',
     consigneByRole: {
-      '5D': 'Puissance & gainage (5D)',
-      '3L': 'Volume & intensité (3ème Ligne)',
-      '34': 'Dynamisme & appuis (Trois-Quarts)',
+      '5D': 'Gainage & appuis solides (5D)',
+      '3L': 'Intensité & endurance musculaire (3ème Ligne)',
+      '34': 'Dynamisme & relances (Trois-Quarts)',
     },
-    consigneRightHint: '29 Décembre',
+    consigneByEquipment: {
+      avec: {
+        '5D': '6/J x Pistol Squat + Relevée bassin 1 jambe • Gainage (5D)',
+        '3L': 'Circuit abdos 6’ + E2MOM 24’ (R:2’) + EMOM 10’ (3ème Ligne)',
+        '34': '10 Burpees + Fentes latérales • Step up & Pompes (Trois-Quarts)',
+      },
+      sans: {
+        '5D': 'Dips + gainage militaire + marche de l’ours (5D)',
+        '3L': '3 tours (6/8/10 reps) + FOR TIME BAS (3ème Ligne)',
+        '34': 'Hand release push up + burpees + fentes révérence (Trois-Quarts)',
+      },
+    },
+    subtitleByEquipment: {
+      avec: "Circuit abdos 6' (3 tours) • E2MOM 24' (R:2') • EMOM 10'",
+      sans: 'Sans matériel • 3 tours (6/8/10 reps) + FOR TIME BAS',
+    },
+    consigneRightHint: 'Full Body N°3',
     blocks: [
       {
-        heading: 'W.UP (3 TOURS) & E2MOM 24’',
+        heading: "CIRCUIT ABDOS 6' (3 TOURS)",
         lines: [
-          '→ W.UP : 2x marche de l’ours carré 5m, goblet squat (10/20/30), tractions australiennes (10/15/20), step up',
-          '→ E2MOM 24’ : 3 fentes avt/arrière + 10 développé militaire barre • 40" dead bug • bike • farmer walk 40" • 40" max burpees',
+          '→ 30" gainage militaire',
+          '→ 30" parachutiste',
+          '→ 30" obliques',
+          '→ 30" obliques',
         ],
       },
       {
-        heading: 'FOR TIME & FINISHER EMOM 10’ (10->1)',
+        heading: "E2MOM 24' (R: 2')",
         lines: [
-          '→ 1 combo = 2 tirage buste penché + 1 arraché haltères : 7 + 42 cal row / 5 + 30 kcal / 3 + 18 kcal',
-          '→ EMOM 10’ (10->1) : pull up + box jump',
+          '→ 6/J x Pistol Squat + 6/J Relevée de bassin 1 jambe',
+          '→ 10 Burpees + 6/J Fentes latérales',
+          '→ 45" Dips chaise + 8/côté Bird dog',
+        ],
+      },
+      {
+        heading: "EMOM 10'",
+        lines: [
+          '→ Step Up : 4/4/2 ; 6/4/2/2 ; 4/4/2',
+          '→ + Pompes : 2/4/6 ; 2/4/6/8 ; 6/6/max',
         ],
       },
     ],
+    blocksByEquipment: {
+      avec: [
+        {
+          heading: "CIRCUIT ABDOS 6' (3 TOURS)",
+          lines: [
+            '→ 30" gainage militaire',
+            '→ 30" parachutiste',
+            '→ 30" obliques',
+            '→ 30" obliques',
+          ],
+        },
+        {
+          heading: "E2MOM 24' (R: 2')",
+          lines: [
+            '→ 6/J x Pistol Squat + 6/J Relevée de bassin 1 jambe',
+            '→ 10 Burpees + 6/J Fentes latérales',
+            '→ 45" Dips chaise + 8/côté Bird dog',
+          ],
+        },
+        {
+          heading: "EMOM 10'",
+          lines: [
+            '→ Step Up : 4/4/2 ; 6/4/2/2 ; 4/4/2',
+            '→ + Pompes : 2/4/6 ; 2/4/6/8 ; 6/6/max',
+          ],
+        },
+      ],
+      sans: [
+        {
+          heading: 'SANS MATÉRIEL • 3 TOURS (6/8/10 REPS POUR CHAQUE EXO)',
+          lines: [
+            '→ 1. Dips',
+            '→ 2. 15 pompes australiennes table',
+            '→ 3. 30" Gainage militaire',
+            '→ 4. Hand release push up',
+            "→ 5. Marche de l'ours",
+          ],
+        },
+        {
+          heading: 'FOR TIME BAS (SANS MATÉRIEL)',
+          lines: [
+            '→ 50 squats poids du corps',
+            '→ 50 relevée de bassin',
+            '→ 50 burpees',
+            '→ 25 fentes révérence',
+          ],
+        },
+      ],
+    },
     defaultSeconds: 50 * 60,
-    mapLabel: 'Musculation n°3 (29/12)',
-    mapSubLabel: '29 Décembre',
+    mapLabel: 'Full Body N°3',
+    mapSubLabel: 'Avec / Sans matériel',
     mapPos: { x: 66, y: 42 },
     kind: 'session',
     category: 'fullbody',
@@ -415,39 +645,39 @@ const INITIAL_SESSIONS: SessionItem[] = [
   },
   {
     id: 's6-reprise',
-    badgeDate: '02 Janvier',
+    badgeDate: 'Semaine 2 • Course N°2',
     pointsLabel: '+50 PTS',
     points: 50,
-    deadlineText: 'Débloqué après validation Course 2',
-    title: 'Séance 6 : Course n°3 & Sprints',
-    subtitle: '15"/15" à 90% VMA + Sprints 100%',
+    deadlineText: 'Débloqué après validation Course N°1 (S2)',
+    title: 'Séance 6 : Course N°2 & Sprints (Semaine 2)',
+    subtitle: '2x 3’ - 15"/15" à 90% VMA • R:3 min + Sprints 100%',
     consigneLabel: 'DISTANCE À FAIRE',
     consigneByRole: {
-      '5D': '62,5m navette | Sprints 20m (5D)',
-      '3L': '62,5m navette | Sprints 30m (3ème Ligne)',
-      '34': '64,5m navette | Sprints 30m (Trois-Quarts)',
+      '5D': '5D : 62m navette • Sprints 20m (3 x 3 reps 100%, R:1\'15)',
+      '3L': '3ème Ligne : 62,5m navette • Sprints 30m (3 x 3 reps 100%, R:1\'15)',
+      '34': '3/4 : 64,5m navette • Sprints 30m (3 x 3 reps 100%, R:1\'15)',
     },
-    consigneRightHint: '02 Janvier',
+    consigneRightHint: 'Semaine 2 • Course N°2',
     blocks: [
       {
-        heading: 'COURSE N°3 • INTERMITTENT COURT (15"/15")',
+        heading: 'COURSE N°2 (SEMAINE 2)',
         lines: [
           "→ 5' échauffement gammes",
-          "→ 2x 3' - 15\"/15\" 2 - 90 % VMA ; 3 min récup",
-          'Distances : 5D → 62m | 3ème Ligne → 62,5m | ¾ → 64,5m',
+          '→ 2x 3\' - 15"/15" 2 - 90% VMA ; 3 min récup',
+          '→ Distances : 5D → 62m | 3ème Ligne → 62,5m | 3/4 → 64,5m',
         ],
       },
       {
         heading: 'SPRINTS FINALE',
         lines: [
           '→ Sprints 20 m avants / 30m les autres',
-          "→ 3 × 3 répétitions 100% ; 1'15 entre chaque sprint",
+          "→ 3 x 3 répétitions 100% ; 1'15 entre chaque sprint",
         ],
       },
     ],
     defaultSeconds: 40 * 60,
-    mapLabel: 'Course n°3 (02/01)',
-    mapSubLabel: '02 Janvier • Sprints',
+    mapLabel: 'Course N°2 (S2)',
+    mapSubLabel: '15"/15" • Sprints',
     mapPos: { x: 60, y: 14 },
     kind: 'session',
     category: 'course',
@@ -479,10 +709,10 @@ const INITIAL_PLAYERS: Player[] = [
     poste: 'Trois-Quarts',
     group: 'Trois-quarts',
     avatarId: 'santa',
-    points: 100,
-    trainingMinutes: 85,
-    completedIds: ['s1-fb', 's2-course1'],
-    streakCount: 2,
+    points: 0,
+    trainingMinutes: 0,
+    completedIds: [],
+    streakCount: 0,
     streakBonusAwarded: false,
   },
   {
@@ -494,10 +724,10 @@ const INITIAL_PLAYERS: Player[] = [
     poste: '5 de Devant',
     group: 'Avants',
     avatarId: 'reindeer',
-    points: 100,
-    trainingMinutes: 85,
-    completedIds: ['s1-fb', 's2-course1'],
-    streakCount: 2,
+    points: 0,
+    trainingMinutes: 0,
+    completedIds: [],
+    streakCount: 0,
     streakBonusAwarded: false,
   },
   {
@@ -509,10 +739,10 @@ const INITIAL_PLAYERS: Player[] = [
     poste: 'Trois-Quarts',
     group: 'Trois-quarts',
     avatarId: 'elf',
-    points: 100,
-    trainingMinutes: 85,
-    completedIds: ['s1-fb', 's2-course1'],
-    streakCount: 2,
+    points: 0,
+    trainingMinutes: 0,
+    completedIds: [],
+    streakCount: 0,
     streakBonusAwarded: false,
   },
   {
@@ -524,89 +754,16 @@ const INITIAL_PLAYERS: Player[] = [
     poste: '3ème Ligne',
     group: 'Avants',
     avatarId: 'unicorn',
-    points: 50,
-    trainingMinutes: 40,
-    completedIds: ['s1-fb'],
-    streakCount: 1,
+    points: 0,
+    trainingMinutes: 0,
+    completedIds: [],
+    streakCount: 0,
     streakBonusAwarded: false,
   },
 ];
 
-const INITIAL_SUBMISSIONS: Submission[] = [
-  {
-    id: 'init-1',
-    playerId: 'p1',
-    sessionId: 's1-fb',
-    playerName: 'Maxime L.',
-    avatarId: 'rugby',
-    poste: '3ème Ligne',
-    sessionTitle: 'Séance 1 : Musculation Full Body',
-    points: 50,
-    status: 'pending',
-    photoUrl: DEFAULT_FIELD_URL,
-    createdAt: 'Aujourd’hui',
-  },
-  {
-    id: 'init-2',
-    playerId: 'p2',
-    sessionId: 's2-course1',
-    playerName: 'Lucas D.',
-    avatarId: 'santa',
-    poste: 'Trois-Quarts',
-    sessionTitle: 'Séance 2 : Course n°1',
-    points: 50,
-    status: 'pending',
-    photoUrl: DEFAULT_LOGO_URL,
-    createdAt: 'Hier',
-  },
-];
-
-const INITIAL_WALL_POSTS: SessionWallPost[] = [
-  {
-    id: 'post-1',
-    playerId: 'p1',
-    playerName: 'Maxime L.',
-    avatarId: 'rugby',
-    poste: '3ème Ligne',
-    caption: 'Course n°1 validée sur le terrain enneigé, bonnes sensations sur la fin.',
-    photoUrl: DEFAULT_FIELD_URL,
-    hearts: 6,
-    createdAt: 'Hier • Trêve RCA',
-  },
-  {
-    id: 'post-2',
-    playerId: 'p2',
-    playerName: 'Lucas D.',
-    avatarId: 'santa',
-    poste: 'Trois-Quarts',
-    caption: 'Défi Noël terminé avec le blason du club, en route pour la séance suivante.',
-    photoUrl: DEFAULT_LOGO_URL,
-    hearts: 5,
-    createdAt: 'Aujourd’hui • Trêve RCA',
-  },
-  {
-    id: 'post-3',
-    playerId: 'p3',
-    playerName: 'Antoine B.',
-    avatarId: 'reindeer',
-    poste: '5 de Devant',
-    caption: 'Circuit full body bouclé dans le salon, les jambes piquent bien.',
-    photoUrl: DEFAULT_FIELD_URL,
-    hearts: 4,
-    createdAt: 'Aujourd’hui • Trêve RCA',
-  },
-  {
-    id: 'post-4',
-    playerId: 'p4',
-    playerName: 'Théo M.',
-    avatarId: 'elf',
-    poste: 'Trois-Quarts',
-    caption: 'Séance extra course terminée avant la pluie, chrono tenu.',
-    photoUrl: DEFAULT_LOGO_URL,
-    hearts: 3,
-    createdAt: 'Cette semaine • Trêve RCA',
-  },
-];
+const INITIAL_SUBMISSIONS: Submission[] = [];
+const INITIAL_WALL_POSTS: SessionWallPost[] = [];
 
 function inferSessionIdFromTitle(
   sessionTitle: string,
@@ -920,9 +1077,10 @@ function PodiumMarches({
 export default function App() {
   const [activeTab, setActiveTab] = useState<'map' | 'podiums' | 'coach'>('map');
   const [coachSectionTab, setCoachSectionTab] = useState<
-    'validations' | 'profiles' | 'sessions'
+    'validations' | 'profiles' | 'wall' | 'sessions'
   >('validations');
   const [selectedRole, setSelectedRole] = useState<RoleId>('3L');
+  const [equipmentMode, setEquipmentMode] = useState<EquipmentMode>('avec');
   const [sessions, setSessions] = useState<SessionItem[]>(INITIAL_SESSIONS);
   const [editingSessionId, setEditingSessionId] = useState<string>(INITIAL_SESSIONS[0].id);
   const [giftsUnlocked, setGiftsUnlocked] = useState<GiftUnlockState>(DEFAULT_GIFTS_UNLOCKED);
@@ -1056,7 +1214,17 @@ export default function App() {
           .filter((r: any) => r.id !== '__gift_unlocks__')
           .map((r: any) => [r.id, r.data as SessionItem])
       );
-      const orderedSessions = INITIAL_SESSIONS.map((s) => byId.get(s.id) || s);
+      const orderedSessions = INITIAL_SESSIONS.map((s) => {
+        const remote = byId.get(s.id);
+        if (!remote) return s;
+        return {
+          ...s,
+          ...remote,
+          blocksByEquipment: remote.blocksByEquipment || s.blocksByEquipment,
+          subtitleByEquipment: remote.subtitleByEquipment || s.subtitleByEquipment,
+          consigneByEquipment: remote.consigneByEquipment || s.consigneByEquipment,
+        };
+      });
       setSessions(orderedSessions);
 
       let nextGifts = giftsUnlocked;
@@ -1118,8 +1286,21 @@ export default function App() {
             hasExplicitUserProfile = true;
           }
           if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
-            loadedSessions = parsed.sessions;
-            setSessions(parsed.sessions);
+            const byId = new Map<string, SessionItem>(
+              parsed.sessions.map((item: SessionItem) => [item.id, item])
+            );
+            loadedSessions = INITIAL_SESSIONS.map((s) => {
+              const localS = byId.get(s.id);
+              if (!localS) return s;
+              return {
+                ...s,
+                ...localS,
+                blocksByEquipment: localS.blocksByEquipment || s.blocksByEquipment,
+                subtitleByEquipment: localS.subtitleByEquipment || s.subtitleByEquipment,
+                consigneByEquipment: localS.consigneByEquipment || s.consigneByEquipment,
+              };
+            });
+            setSessions(loadedSessions);
           }
           if (parsed.giftsUnlocked) {
             loadedGifts = {
@@ -1146,7 +1327,7 @@ export default function App() {
             loadedSubs = parsed.submissions;
             setSubmissions(parsed.submissions);
           }
-          if (Array.isArray(parsed.wallPosts) && parsed.wallPosts.length > 0) {
+          if (Array.isArray(parsed.wallPosts)) {
             loadedWall = parsed.wallPosts;
             setWallPosts(parsed.wallPosts);
           }
@@ -1174,7 +1355,17 @@ export default function App() {
                 .filter((r: any) => r.id !== '__gift_unlocks__')
                 .map((r: any) => [r.id, r.data as SessionItem])
             );
-            const orderedSessions = INITIAL_SESSIONS.map((s) => byId.get(s.id) || s);
+            const orderedSessions = INITIAL_SESSIONS.map((s) => {
+              const remote = byId.get(s.id);
+              if (!remote) return s;
+              return {
+                ...s,
+                ...remote,
+                blocksByEquipment: remote.blocksByEquipment || s.blocksByEquipment,
+                subtitleByEquipment: remote.subtitleByEquipment || s.subtitleByEquipment,
+                consigneByEquipment: remote.consigneByEquipment || s.consigneByEquipment,
+              };
+            });
             loadedSessions = orderedSessions;
             setSessions(orderedSessions);
 
@@ -1222,27 +1413,19 @@ export default function App() {
             await supabase.from('players').upsert(toSeed.map(playerToRow));
           }
 
-          if (subsRes.data && subsRes.data.length > 0) {
+          if (subsRes.data) {
             const mappedSubs = subsRes.data.map((r: any) =>
               rowToSubmission(r, loadedSessions)
             );
             loadedSubs = mappedSubs;
             setSubmissions(mappedSubs);
-          } else {
-            await supabase
-              .from('submissions')
-              .upsert(INITIAL_SUBMISSIONS.map(submissionToRow));
           }
 
-          if (wallRes.data && wallRes.data.length > 0) {
+          if (wallRes.data) {
             const likedSet = getLikedPostsSet();
             const mappedWall = wallRes.data.map((r: any) => rowToWallPost(r, likedSet));
             loadedWall = mappedWall;
             setWallPosts(mappedWall);
-          } else {
-            await supabase
-              .from('wall_posts')
-              .upsert(INITIAL_WALL_POSTS.map(wallPostToRow));
           }
 
           persistLocalSnapshot(
@@ -1419,6 +1602,7 @@ export default function App() {
       return;
     }
     setOpenSessionId(latestSession.id);
+    setEquipmentMode('avec');
     setProofPhotoUrl(null);
     setSecondsLeft(latestSession.defaultSeconds);
     setTimerRunning(false);
@@ -1656,12 +1840,44 @@ export default function App() {
     const likedSet = getLikedPostsSet();
     likedSet.add(newPost.id);
     saveLikedPostsSet(likedSet);
-    setWallPosts((prev) => [newPost, ...prev]);
+    const nextWallPosts = [newPost, ...wallPosts];
+    setWallPosts(nextWallPosts);
     setWallPage(0);
     setPostDescription('');
     setPostPhotoUrl(null);
+    persistLocalSnapshot(
+      sessions,
+      giftsUnlocked,
+      players,
+      activePlayerId,
+      submissions,
+      nextWallPosts,
+      hasCompletedOnboarding
+    );
     setToast(`Publication de ${currentPlayer.name} ajoutée au Mur des Séances !`);
     await supabase.from('wall_posts').insert(wallPostToRow(newPost));
+  };
+
+  const handleDeleteWallPost = async (post: SessionWallPost) => {
+    const confirmed = window.confirm(
+      `Supprimer la photo publiée par "${post.playerName}" sur le Mur des Séances ?`
+    );
+    if (!confirmed) return;
+
+    const nextWallPosts = wallPosts.filter((p) => p.id !== post.id);
+    setWallPosts(nextWallPosts);
+    setWallPage(0);
+    persistLocalSnapshot(
+      sessions,
+      giftsUnlocked,
+      players,
+      activePlayerId,
+      submissions,
+      nextWallPosts,
+      hasCompletedOnboarding
+    );
+    setToast(`Photo de ${post.playerName} supprimée du Mur des Séances.`);
+    await supabase.from('wall_posts').delete().eq('id', post.id);
   };
 
   const handleToggleHeart = async (postId: string) => {
@@ -1695,6 +1911,13 @@ export default function App() {
       return;
     }
 
+    const modeSuffix =
+      s.category === 'fullbody'
+        ? equipmentMode === 'avec'
+          ? ' (Avec matériel)'
+          : ' (Sans matériel)'
+        : '';
+
     const newSubmission: Submission = {
       id: `sub-${Date.now()}`,
       playerId: currentPlayer.id,
@@ -1702,7 +1925,7 @@ export default function App() {
       playerName: currentPlayer.name,
       avatarId: currentPlayer.avatarId,
       poste: currentPlayer.poste,
-      sessionTitle: s.title,
+      sessionTitle: `${s.title}${modeSuffix}`,
       points: s.points,
       status: 'pending',
       photoUrl: proofPhotoUrl,
@@ -1780,8 +2003,13 @@ export default function App() {
     if (nextStatus === 'approved' && prevStatus !== 'approved') {
       const targetPlayer = players.find((p) => p.id === sub.playerId);
       if (targetPlayer) {
+        const cleanTitle = sub.sessionTitle
+          .replace(' (Avec matériel)', '')
+          .replace(' (Sans matériel)', '');
         const resolvedSessionId =
-          sub.sessionId || inferSessionIdFromTitle(sub.sessionTitle, sessions);
+          sub.sessionId ||
+          inferSessionIdFromTitle(sub.sessionTitle, sessions) ||
+          inferSessionIdFromTitle(cleanTitle, sessions);
         const sessionObj = resolvedSessionId
           ? sessions.find((s) => s.id === resolvedSessionId)
           : undefined;
@@ -1929,6 +2157,27 @@ export default function App() {
   const giftDisplayLines = activeOpenSession
     ? activeOpenSession.blocks[0]?.lines.filter((l) => l.trim().length > 0) ||
       [activeOpenSession.consigneByRole[selectedRole]].filter(Boolean)
+    : [];
+
+  const activeSessionSubtitle = activeOpenSession
+    ? activeOpenSession.category === 'fullbody' &&
+      activeOpenSession.subtitleByEquipment?.[equipmentMode]
+      ? activeOpenSession.subtitleByEquipment[equipmentMode]
+      : activeOpenSession.subtitle
+    : '';
+
+  const activeSessionConsigne = activeOpenSession
+    ? activeOpenSession.category === 'fullbody' &&
+      activeOpenSession.consigneByEquipment?.[equipmentMode]
+      ? activeOpenSession.consigneByEquipment[equipmentMode][selectedRole]
+      : activeOpenSession.consigneByRole[selectedRole]
+    : '';
+
+  const activeSessionBlocks = activeOpenSession
+    ? activeOpenSession.category === 'fullbody' &&
+      activeOpenSession.blocksByEquipment?.[equipmentMode]
+      ? activeOpenSession.blocksByEquipment[equipmentMode]
+      : activeOpenSession.blocks
     : [];
 
   return (
@@ -2079,10 +2328,10 @@ export default function App() {
               <div className="space-y-1">
                 <h2 className="text-xl font-black text-white flex items-center gap-2">
                   <span>🎄</span>
-                  <span>Challenge Noël</span>
+                  <span>Challenge Noël (21 déc. – 2 janv.)</span>
                 </h2>
                 <p className="text-xs text-slate-300">
-                  • Photo obligatoire pour envoyer une séance → déblocage de la séance suivante uniquement après validation du prépa • Cadeaux ouverts uniquement par la prépa.
+                  • Photo obligatoire pour envoyer une séance → déblocage de la séance suivante uniquement après validation du prépa • Muscu : choix Avec ou Sans matériel.
                 </p>
               </div>
               <div className="relative flex-1 min-h-[720px] w-full rounded-2xl border border-slate-700/80 bg-gradient-to-b from-slate-800 via-emerald-950 to-slate-900 overflow-hidden shadow-2xl">
@@ -2344,61 +2593,68 @@ export default function App() {
                     />
                   )}
                 </form>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {visibleWallPosts.map((post) => (
-                    <article
-                      key={post.id}
-                      className="bg-slate-900/85 border border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between"
-                    >
-                      <div>
-                        <img
-                          src={post.photoUrl}
-                          alt={post.caption}
-                          className="w-full h-40 object-cover border-b border-slate-800"
-                        />
-                        <div className="p-4 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-xl shrink-0">
-                                {AVATARS.find((a) => a.id === post.avatarId)?.emoji || '🏉'}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="text-xs font-black text-white truncate">
-                                  {post.playerName}
-                                </p>
-                                <p className="text-[10px] text-slate-400 truncate">
-                                  {post.poste} • {post.createdAt}
-                                </p>
+
+                {visibleWallPosts.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-4 text-center">
+                    Aucune photo publiée pour le moment. Sois le premier à partager ta séance !
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {visibleWallPosts.map((post) => (
+                      <article
+                        key={post.id}
+                        className="bg-slate-900/85 border border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between"
+                      >
+                        <div>
+                          <img
+                            src={post.photoUrl}
+                            alt={post.caption}
+                            className="w-full h-40 object-cover border-b border-slate-800"
+                          />
+                          <div className="p-4 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-xl shrink-0">
+                                  {AVATARS.find((a) => a.id === post.avatarId)?.emoji || '🏉'}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-black text-white truncate">
+                                    {post.playerName}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400 truncate">
+                                    {post.poste} • {post.createdAt}
+                                  </p>
+                                </div>
                               </div>
+                              {post.id === topHeartsPostId && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-[10px] font-black text-amber-300 shrink-0">
+                                  ⭐ Top Cœurs
+                                </span>
+                              )}
                             </div>
-                            {post.id === topHeartsPostId && (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-[10px] font-black text-amber-300 shrink-0">
-                                ⭐ Top Cœurs
-                              </span>
-                            )}
+                            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                              {post.caption}
+                            </p>
                           </div>
-                          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                            {post.caption}
-                          </p>
                         </div>
-                      </div>
-                      <div className="px-4 py-3 border-t border-slate-800/80 flex items-center justify-between">
-                        <span className="text-xs text-slate-400">Voter</span>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleHeart(post.id)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-black border transition ${
-                            post.likedByMe
-                              ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                              : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-rose-400/50'
-                          }`}
-                        >
-                          ❤️ {post.hearts}
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+                        <div className="px-4 py-3 border-t border-slate-800/80 flex items-center justify-between">
+                          <span className="text-xs text-slate-400">Voter</span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleHeart(post.id)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-black border transition ${
+                              post.likedByMe
+                                ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+                                : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-rose-400/50'
+                            }`}
+                          >
+                            ❤️ {post.hearts}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
               </section>
             </div>
           )}
@@ -2411,7 +2667,7 @@ export default function App() {
                   <span>Challenge Noël • Espace Prépa</span>
                 </h2>
                 <p className="text-xs text-slate-300">
-                  • Consulte ou supprime les profils créés • Ouvre les cadeaux quand tu le souhaites • Valide ou refuse les photos • Actualise les séances.
+                  • Valide ou refuse les photos • Consulte ou supprime les profils créés • Supprime les photos du mur si besoin • Ouvre les cadeaux & actualise les séances.
                 </p>
               </div>
               {!coachUnlocked ? (
@@ -2421,7 +2677,7 @@ export default function App() {
                       🛡️ Accès Staff
                     </h3>
                     <p className="text-xs text-slate-400">
-                      Entre le code préparateur physique pour voir les profils créés, valider les photos et gérer le parcours.
+                      Entre le code préparateur physique pour voir les profils créés, valider les photos, modérer le mur et gérer le parcours.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <input
@@ -2466,6 +2722,17 @@ export default function App() {
                         }`}
                       >
                         👥 Profils créés ({createdPlayers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoachSectionTab('wall')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                          coachSectionTab === 'wall'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        🖼️ Mur photos ({wallPosts.length})
                       </button>
                       <button
                         type="button"
@@ -2601,7 +2868,7 @@ export default function App() {
                     </section>
                   )}
 
-                  {/* ONGLET 2 : PROFILS CRÉÉS (HORS JOUEURS DE DÉMO) */}
+                  {/* ONGLET 2 : PROFILS CRÉÉS */}
                   {coachSectionTab === 'profiles' && (
                     <section className="bg-[#0b1120] border border-amber-400/40 rounded-2xl p-5 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2679,7 +2946,64 @@ export default function App() {
                     </section>
                   )}
 
-                  {/* ONGLET 3 : CADEAUX & ÉDITION DES SÉANCES */}
+                  {/* ONGLET 3 : MODÉRATION DES PHOTOS DU MUR */}
+                  {coachSectionTab === 'wall' && (
+                    <section className="bg-[#0b1120] border border-amber-400/40 rounded-2xl p-5 space-y-4">
+                      <div>
+                        <p className="text-xs font-black uppercase tracking-wider text-amber-400">
+                          Modération • Mur des Séances
+                        </p>
+                        <h3 className="text-base font-black text-white mt-0.5">
+                          Photos publiées sur le Mur ({wallPosts.length})
+                        </h3>
+                      </div>
+
+                      {wallPosts.length === 0 ? (
+                        <p className="text-xs text-slate-400 py-3">
+                          Aucune photo publiée sur le Mur des Séances pour le moment.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {wallPosts.map((post) => (
+                            <div
+                              key={post.id}
+                              className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between"
+                            >
+                              <div>
+                                <img
+                                  src={post.photoUrl}
+                                  alt={post.caption}
+                                  className="w-full h-36 object-cover border-b border-slate-800"
+                                />
+                                <div className="p-3.5 space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-black text-white truncate">
+                                      {post.playerName} • {post.poste}
+                                    </span>
+                                    <span className="text-xs font-bold text-rose-300 shrink-0">
+                                      ❤️ {post.hearts}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-slate-300">{post.caption}</p>
+                                </div>
+                              </div>
+                              <div className="px-3.5 py-2.5 border-t border-slate-800 flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteWallPost(post)}
+                                  className="px-3 py-1.5 rounded-xl bg-rose-950/90 hover:bg-rose-600 border border-rose-500/40 text-rose-200 hover:text-white text-xs font-black transition"
+                                >
+                                  🗑️ Supprimer la photo
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {/* ONGLET 4 : CADEAUX & ÉDITION DES SÉANCES */}
                   {coachSectionTab === 'sessions' && (
                     <>
                       <section className="bg-[#0b1120] border border-amber-400/45 rounded-2xl p-5 space-y-3">
@@ -2923,7 +3247,7 @@ export default function App() {
                   <span className="text-xs text-slate-400">{activeOpenSession.deadlineText}</span>
                 </div>
                 <h2 className="text-xl font-black text-white">{activeOpenSession.title}</h2>
-                <p className="text-xs text-slate-400">{activeOpenSession.subtitle}</p>
+                <p className="text-xs text-slate-400">{activeSessionSubtitle}</p>
               </div>
               <button
                 type="button"
@@ -2947,6 +3271,38 @@ export default function App() {
               </div>
             ) : (
               <>
+                {activeOpenSession.category === 'fullbody' && (
+                  <div className="bg-amber-400/10 border border-amber-400/40 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black uppercase tracking-wider text-amber-300">
+                      Choix de séance :
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEquipmentMode('avec')}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-black border transition ${
+                          equipmentMode === 'avec'
+                            ? 'bg-amber-400 text-slate-950 border-amber-200'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                        }`}
+                      >
+                        🏋️ Avec matériel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEquipmentMode('sans')}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-black border transition ${
+                          equipmentMode === 'sans'
+                            ? 'bg-emerald-400 text-slate-950 border-emerald-200'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                        }`}
+                      >
+                        🤸 Sans matériel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -2975,7 +3331,7 @@ export default function App() {
                         {activeOpenSession.consigneLabel}
                       </p>
                       <p className="text-base font-black text-white">
-                        {activeOpenSession.consigneByRole[selectedRole]}
+                        {activeSessionConsigne}
                       </p>
                     </div>
                     <span className="text-xs text-slate-400 font-semibold">
@@ -2984,7 +3340,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="space-y-2.5">
-                  {activeOpenSession.blocks.map((block, i) => (
+                  {activeSessionBlocks.map((block, i) => (
                     <div
                       key={i}
                       className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-1.5"
